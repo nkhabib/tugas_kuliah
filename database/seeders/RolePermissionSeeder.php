@@ -1,0 +1,50 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Enums\UserPermission;
+use App\Enums\UserRole;
+use Illuminate\Database\Seeder;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+
+class RolePermissionSeeder extends Seeder
+{
+    /**
+     * Seed the default Spatie roles and permissions for the news/article portal.
+     */
+    public function run(): void
+    {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        foreach (UserPermission::cases() as $permission) {
+            Permission::findOrCreate($permission->value, 'web');
+        }
+
+        // Ensure newly created permissions are visible even if model events are disabled.
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $rolePermissions = [
+            UserRole::SuperAdmin->value => UserPermission::values(),
+            UserRole::Admin->value => [
+                UserPermission::ViewArticles->value,
+                UserPermission::CreateArticles->value,
+                UserPermission::EditArticles->value,
+                UserPermission::DeleteArticles->value,
+                UserPermission::PublishArticles->value,
+            ],
+            UserRole::Creator->value => [
+                UserPermission::ViewArticles->value,
+                UserPermission::CreateArticles->value,
+                UserPermission::EditArticles->value,
+                UserPermission::DeleteArticles->value,
+            ],
+        ];
+
+        foreach ($rolePermissions as $roleName => $permissions) {
+            $role = Role::findOrCreate($roleName, 'web');
+            $role->syncPermissions($permissions);
+        }
+    }
+}
