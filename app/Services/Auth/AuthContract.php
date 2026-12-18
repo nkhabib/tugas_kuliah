@@ -2,6 +2,9 @@
 
 namespace App\Services\Auth;
 
+use Illuminate\Container\Attributes\Bind;
+
+#[Bind(AuthServices::class)]
 interface AuthContract
 {
     /**

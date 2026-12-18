@@ -7,52 +7,52 @@
 
         <title>{{ isset($title) ? $title.' - Portal Editorial' : 'Admin Panel - Portal Editorial' }}</title>
 
+        <x-theme-script />
+
         @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
             @vite(['resources/css/app.css', 'resources/js/app.js'])
         @else
             <style>
                 *, *::before, *::after { box-sizing: border-box; }
                 :root {
-                    --bg-page: #f8fafc;
-                    --bg-surface: #ffffff;
-                    --bg-subtle: #f1f5f9;
+                    --bg-page: #e9eef5;
+                    --bg-surface: #f5f7fb;
+                    --bg-subtle: #e2e8f0;
                     --text-main: #0f172a;
                     --text-muted: #475569;
-                    --border-color: #e2e8f0;
-                    --accent: #1e293b;
-                    --accent-hover: #0f172a;
-                    --accent-text: #ffffff;
+                    --border-color: #cbd5e1;
+                    --accent: #4f46e5;
+                    --accent-hover: #4338ca;
+                    --accent-text: #f8fafc;
                     --danger-bg: #fef2f2;
                     --danger-border: #fecaca;
                     --danger-text: #b91c1c;
-                    --success-bg: #f0fdf4;
-                    --success-border: #bbf7d0;
-                    --success-text: #15803d;
+                    --success-bg: #ecfdf5;
+                    --success-border: #a7f3d0;
+                    --success-text: #047857;
                     --info-bg: #eff6ff;
                     --info-border: #bfdbfe;
                     --info-text: #1d4ed8;
                 }
-                @media (prefers-color-scheme: dark) {
-                    :root {
-                        --bg-page: #09090b;
-                        --bg-surface: #18181b;
-                        --bg-subtle: #27272a;
-                        --text-main: #f4f4f5;
-                        --text-muted: #a1a1aa;
-                        --border-color: #27272a;
-                        --accent: #f4f4f5;
-                        --accent-hover: #ffffff;
-                        --accent-text: #09090b;
-                        --danger-bg: #450a0a;
-                        --danger-border: #7f1d1d;
-                        --danger-text: #fca5a5;
-                        --success-bg: #052e16;
-                        --success-border: #14532d;
-                        --success-text: #86efac;
-                        --info-bg: #172554;
-                        --info-border: #1e3a8a;
-                        --info-text: #93c5fd;
-                    }
+                html.dark {
+                    --bg-page: #0b1120;
+                    --bg-surface: #111827;
+                    --bg-subtle: #1e293b;
+                    --text-main: #e2e8f0;
+                    --text-muted: #94a3b8;
+                    --border-color: #293548;
+                    --accent: #6366f1;
+                    --accent-hover: #4f46e5;
+                    --accent-text: #f8fafc;
+                    --danger-bg: #450a0a;
+                    --danger-border: #7f1d1d;
+                    --danger-text: #fca5a5;
+                    --success-bg: #052e16;
+                    --success-border: #14532d;
+                    --success-text: #86efac;
+                    --info-bg: #172554;
+                    --info-border: #1e3a8a;
+                    --info-text: #93c5fd;
                 }
                 body {
                     margin: 0;
@@ -152,7 +152,7 @@
 
         @livewireStyles
     </head>
-    <body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100 antialiased">
+    <body class="min-h-screen bg-[#e9eef5] text-slate-900 dark:bg-slate-950 dark:text-slate-200 antialiased">
         <main class="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6">
             <div class="w-full max-w-md">
                 {{ $slot }}
@@ -160,5 +160,6 @@
         </main>
 
         @livewireScripts
+        @stack('scripts')
     </body>
 </html>

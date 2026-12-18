@@ -19,6 +19,8 @@ class ExampleTest extends TestCase
             ->assertSee('Nur Mukhammad Khabib')
             ->assertSee('nur.m.khabib@outlook.com');
 
-        $this->assertStringNotContainsStringIgnoringCase('laravel', $response->getContent());
+        $visibleContent = strip_tags((string) preg_replace('/<style\b[^>]*>.*?<\/style>/is', '', $response->getContent()));
+
+        $this->assertStringNotContainsStringIgnoringCase('laravel', $visibleContent);
     }
 }

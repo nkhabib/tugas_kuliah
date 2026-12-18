@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Auth;
 
 use App\Services\Auth\AuthContract;
+use App\Services\Recaptcha\RecaptchaContract;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -22,16 +23,21 @@ class Login extends Component
 
     public bool $remember = false;
 
+    public string $recaptchaToken = '';
+
     public string $statusMessage = '';
 
     private AuthContract $authService;
 
+    private RecaptchaContract $recaptchaService;
+
     /**
-     * Inject the authentication contract on every Livewire request.
+     * Inject the authentication and reCAPTCHA contracts on every Livewire request.
      */
-    public function boot(AuthContract $authService): void
+    public function boot(AuthContract $authService, RecaptchaContract $recaptchaService): void
     {
         $this->authService = $authService;
+        $this->recaptchaService = $recaptchaService;
     }
 
     /**
@@ -59,6 +65,7 @@ class Login extends Component
 
         $this->resetValidation();
         $this->password = '';
+        $this->recaptchaToken = '';
         $this->statusMessage = '';
         $this->mode = $mode;
     }
@@ -66,7 +73,7 @@ class Login extends Component
     /**
      * Attempt to authenticate the admin/editorial user.
      */
-    public function authenticate(): void
+    public function authenticate(?string $recaptchaToken = null): void
     {
         $validated = $this->validate([
             'email' => ['required', 'string', 'email'],
@@ -87,6 +94,10 @@ class Login extends Component
             return;
         }
 
+        if (! $this->verifyRecaptcha($recaptchaToken)) {
+            return;
+        }
+
         $authenticated = $this->authService->login(
             credentials: [
                 'email' => $validated['email'],
@@ -97,6 +108,7 @@ class Login extends Component
 
         if (! $authenticated) {
             RateLimiter::hit($throttleKey, 60);
+            $this->dispatch('recaptcha-reset');
             $this->addError('email', 'Email atau password tidak valid, atau akun Anda tidak memiliki akses admin.');
 
             return;
@@ -110,7 +122,7 @@ class Login extends Component
     /**
      * Send a password reset link to the provided admin email.
      */
-    public function sendResetLink(): void
+    public function sendResetLink(?string $recaptchaToken = null): void
     {
         $validated = $this->validate([
             'email' => ['required', 'string', 'email'],
@@ -128,16 +140,39 @@ class Login extends Component
             return;
         }
 
+        if (! $this->verifyRecaptcha($recaptchaToken)) {
+            return;
+        }
+
         RateLimiter::hit($throttleKey, 60);
 
         $this->authService->forgotPassword($validated['email']);
+        $this->dispatch('recaptcha-reset');
 
         $this->statusMessage = 'Jika email terdaftar sebagai akun Super Admin, Admin, atau Creator, tautan reset password telah dikirim ke email Anda.';
     }
 
     public function render(): View
     {
-        return view('livewire.admin.auth.login');
+        return view('livewire.admin.auth.login', [
+            'recaptchaEnabled' => $this->recaptchaService->isEnabled(),
+            'recaptchaSiteKey' => $this->recaptchaService->siteKey(),
+        ]);
+    }
+
+    private function verifyRecaptcha(?string $token): bool
+    {
+        $resolvedToken = $token ?? $this->recaptchaToken;
+        $this->recaptchaToken = '';
+
+        if ($this->recaptchaService->verify($resolvedToken, request()->ip())) {
+            return true;
+        }
+
+        $this->dispatch('recaptcha-reset');
+        $this->addError('recaptchaToken', 'Silakan centang verifikasi reCAPTCHA terlebih dahulu.');
+
+        return false;
     }
 
     private function throttleKey(string $prefix, string $email): string

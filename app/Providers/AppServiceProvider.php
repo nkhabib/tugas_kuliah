@@ -4,8 +4,6 @@ namespace App\Providers;
 
 use App\Enums\UserRole;
 use App\Models\User;
-use App\Services\Auth\AuthContract;
-use App\Services\Auth\AuthServices;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -21,7 +19,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(AuthContract::class, AuthServices::class);
+        // Service bindings are declared via #[Bind] attributes on each Contract interface.
     }
 
     /**

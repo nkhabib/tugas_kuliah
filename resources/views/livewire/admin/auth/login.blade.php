@@ -33,11 +33,11 @@
                 />
 
                 <div class="flex items-center justify-between gap-2 text-sm">
-                    <label class="inline-flex items-center gap-2 text-slate-600 dark:text-zinc-400 cursor-pointer">
+                    <label class="inline-flex items-center gap-2 text-slate-600 dark:text-slate-400 cursor-pointer">
                         <input
                             type="checkbox"
                             wire:model="remember"
-                            class="rounded border-slate-300 dark:border-zinc-700"
+                            class="rounded border-slate-300 dark:border-slate-700"
                         >
                         <span>Ingat saya</span>
                     </label>
@@ -50,6 +50,14 @@
                         Lupa password?
                     </x-button>
                 </div>
+
+                @if ($recaptchaEnabled)
+                    <x-recaptcha
+                        wire:key="recaptcha-login"
+                        :enabled="$recaptchaEnabled"
+                        :site-key="$recaptchaSiteKey"
+                    />
+                @endif
 
                 <div class="pt-1">
                     <x-button
@@ -89,6 +97,14 @@
                     autocomplete="email"
                     required
                 />
+
+                @if ($recaptchaEnabled)
+                    <x-recaptcha
+                        wire:key="recaptcha-forgot"
+                        :enabled="$recaptchaEnabled"
+                        :site-key="$recaptchaSiteKey"
+                    />
+                @endif
 
                 <div class="flex flex-col gap-2 pt-1">
                     <x-button
