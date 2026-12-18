@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\UserRole;
+use App\Notifications\AdminResetPasswordNotification;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use SensitiveParameter;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'email', 'password'])]
@@ -24,6 +26,17 @@ class User extends Authenticatable
      * Spatie Permission guard name shared across web session and Sanctum API.
      */
     protected string $guard_name = 'web';
+
+    /**
+     * Send the custom professional password reset notification.
+     */
+    public function sendPasswordResetNotification(#[SensitiveParameter] $token): void
+    {
+        $this->notify((new AdminResetPasswordNotification(
+            token: $token,
+            requestedFromIp: request()?->ip(),
+        ))->afterCommit());
+    }
 
     /**
      * Determine whether the user has one of the allowed admin/editorial roles.

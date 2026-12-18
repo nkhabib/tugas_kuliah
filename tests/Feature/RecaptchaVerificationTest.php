@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Livewire\Admin\Auth\Login;
 use App\Models\User;
+use App\Notifications\AdminResetPasswordNotification;
 use App\Services\Recaptcha\RecaptchaContract;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -238,8 +238,8 @@ class RecaptchaVerificationTest extends TestCase
             ->call('sendResetLink')
             ->assertHasNoErrors()
             ->assertDispatched('recaptcha-reset')
-            ->assertSee('tautan reset password telah dikirim');
+            ->assertSee('15 menit');
 
-        Notification::assertSentTo($user, ResetPassword::class);
+        Notification::assertSentTo($user, AdminResetPasswordNotification::class);
     }
 }

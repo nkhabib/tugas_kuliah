@@ -14,6 +14,7 @@
         @else
             <style>
                 *, *::before, *::after { box-sizing: border-box; }
+                [x-cloak] { display: none !important; }
                 :root {
                     --bg-page: #e9eef5;
                     --bg-surface: #f5f7fb;
@@ -107,6 +108,8 @@
                 .font-medium { font-weight: 500; }
                 .font-semibold { font-weight: 600; }
                 .text-center { text-align: center; }
+                .leading-relaxed { line-height: 1.625; }
+                button:disabled { opacity: 0.6; cursor: not-allowed; }
                 .shadow-sm { box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.06); }
                 .ui-surface { background: var(--bg-surface); }
                 .ui-subtle { background: var(--bg-subtle); }
