@@ -1,0 +1,34 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
+use Tests\TestCase;
+
+class ConsoleScheduleTest extends TestCase
+{
+    public function test_queue_worker_and_password_reset_cleanup_are_scheduled(): void
+    {
+        $events = collect(app(Schedule::class)->events());
+
+        $queueEvent = $events->first(
+            fn (Event $event): bool => str_contains((string) $event->command, 'queue:work'),
+        );
+
+        $this->assertInstanceOf(Event::class, $queueEvent);
+        $this->assertSame('* * * * *', $queueEvent->expression);
+        $this->assertTrue($queueEvent->withoutOverlapping);
+        $this->assertTrue($queueEvent->runInBackground);
+        $this->assertStringContainsString('--stop-when-empty', (string) $queueEvent->command);
+        $this->assertStringContainsString('--tries=3', (string) $queueEvent->command);
+
+        $clearResetsEvent = $events->first(
+            fn (Event $event): bool => str_contains((string) $event->command, 'auth:clear-resets'),
+        );
+
+        $this->assertInstanceOf(Event::class, $clearResetsEvent);
+        $this->assertSame('*/15 * * * *', $clearResetsEvent->expression);
+        $this->assertTrue($clearResetsEvent->withoutOverlapping);
+    }
+}

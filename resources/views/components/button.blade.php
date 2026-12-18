@@ -6,9 +6,9 @@
 
 @php
     $variantClasses = match ($variant) {
-        'secondary' => 'ui-btn-secondary bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 border border-slate-300 dark:border-zinc-700 hover:bg-slate-200 dark:hover:bg-zinc-700 px-4 py-2.5 rounded-lg text-sm font-medium',
-        'ghost' => 'ui-btn-ghost bg-transparent text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 text-sm font-medium',
-        default => 'ui-btn-primary bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:bg-slate-800 dark:hover:bg-white px-4 py-2.5 rounded-lg text-sm font-medium',
+        'secondary' => 'ui-btn-secondary bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 hover:bg-slate-300/70 dark:hover:bg-slate-700 px-4 py-2.5 rounded-lg text-sm font-medium',
+        'ghost' => 'ui-btn-ghost bg-transparent text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 text-sm font-medium',
+        default => 'ui-btn-primary bg-indigo-600 dark:bg-indigo-500 text-slate-50 hover:bg-indigo-700 dark:hover:bg-indigo-400 px-4 py-2.5 rounded-lg text-sm font-medium',
     };
 @endphp
 

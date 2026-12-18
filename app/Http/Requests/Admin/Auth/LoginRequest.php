@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin\Auth;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class LoginRequest extends FormRequest
 {
@@ -26,6 +27,11 @@ class LoginRequest extends FormRequest
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
             'remember' => ['sometimes', 'boolean'],
+            'recaptcha_token' => [
+                Rule::requiredIf((bool) config('services.recaptcha.enabled', false)),
+                'nullable',
+                'string',
+            ],
         ];
     }
 }

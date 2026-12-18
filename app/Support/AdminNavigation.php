@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\UserPermission;
+use App\Enums\UserRole;
+use App\Models\User;
+
+class AdminNavigation
+{
+    /**
+     * Build role- and permission-aware navigation sections for the admin sidebar.
+     *
+     * @return list<array{
+     *     heading: string,
+     *     items: list<array{
+     *         label: string,
+     *         route: ?string,
+     *         active: bool,
+     *         icon: string,
+     *         badge: ?string,
+     *     }>
+     * }>
+     */
+    public static function sectionsFor(?User $user): array
+    {
+        if ($user === null) {
+            return [];
+        }
+
+        $sections = [
+            [
+                'heading' => 'Utama',
+                'items' => [
+                    [
+                        'label' => 'Dashboard',
+                        'route' => 'admin.dashboard',
+                        'active' => request()->routeIs('admin.dashboard'),
+                        'icon' => 'home',
+                        'badge' => null,
+                    ],
+                ],
+            ],
+            [
+                'heading' => 'Editorial',
+                'items' => array_values(array_filter([
+                    $user->can(UserPermission::ViewArticles->value) ? [
+                        'label' => 'Berita & Artikel',
+                        'route' => null,
+                        'active' => false,
+                        'icon' => 'document',
+                        'badge' => 'Soon',
+                    ] : null,
+                    $user->can(UserPermission::PublishArticles->value) ? [
+                        'label' => 'Review & Terbit',
+                        'route' => null,
+                        'active' => false,
+                        'icon' => 'check',
+                        'badge' => 'Soon',
+                    ] : null,
+                ])),
+            ],
+        ];
+
+        $adminItems = array_values(array_filter([
+            $user->hasAnyRole([UserRole::SuperAdmin, UserRole::Admin]) ? [
+                'label' => 'Manajemen User',
+                'route' => null,
+                'active' => false,
+                'icon' => 'users',
+                'badge' => 'Soon',
+            ] : null,
+            $user->hasRole(UserRole::SuperAdmin) ? [
+                'label' => 'Role & Izin',
+                'route' => null,
+                'active' => false,
+                'icon' => 'shield',
+                'badge' => 'Soon',
+            ] : null,
+        ]));
+
+        if ($adminItems !== []) {
+            $sections[] = [
+                'heading' => 'Administrasi',
+                'items' => $adminItems,
+            ];
+        }
+
+        $sections[] = [
+            'heading' => 'Akun',
+            'items' => [
+                [
+                    'label' => 'Profil Saya',
+                    'route' => 'admin.profile',
+                    'active' => request()->routeIs('admin.profile'),
+                    'icon' => 'user',
+                    'badge' => null,
+                ],
+            ],
+        ];
+
+        return array_values(array_filter($sections, fn (array $section): bool => $section['items'] !== []));
+    }
+}

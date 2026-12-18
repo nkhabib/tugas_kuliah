@@ -3,10 +3,14 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
+use App\Support\PasswordResetLimiter;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class AuthServices implements AuthContract
 {
@@ -47,9 +51,29 @@ class AuthServices implements AuthContract
             return false;
         }
 
-        $status = Password::sendResetLink(['email' => $user->email]);
+        $limitMessage = PasswordResetLimiter::failureMessage($user->email);
 
-        return $status === Password::RESET_LINK_SENT;
+        if ($limitMessage !== null) {
+            throw ValidationException::withMessages([
+                'email' => [$limitMessage],
+            ]);
+        }
+
+        try {
+            $status = Password::sendResetLink(['email' => $user->email]);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return false;
+        }
+
+        if ($status !== Password::RESET_LINK_SENT) {
+            return false;
+        }
+
+        PasswordResetLimiter::recordSend($user->email);
+
+        return true;
     }
 
     /**
@@ -57,9 +81,16 @@ class AuthServices implements AuthContract
      */
     public function resetPassword(array $data): bool
     {
+        $normalizedEmail = Str::lower(trim((string) ($data['email'] ?? '')));
+        $targetUser = User::query()->where('email', $normalizedEmail)->first();
+
+        if ($targetUser === null || ! $targetUser->canAccessAdmin()) {
+            return false;
+        }
+
         $payload = [
             'token' => (string) ($data['token'] ?? ''),
-            'email' => Str::lower(trim((string) ($data['email'] ?? ''))),
+            'email' => $targetUser->email,
             'password' => (string) ($data['password'] ?? ''),
             'password_confirmation' => (string) ($data['password_confirmation'] ?? ''),
         ];
@@ -73,11 +104,30 @@ class AuthServices implements AuthContract
 
                 $user->save();
 
+                // Revoke all Sanctum API tokens across every device.
+                $user->tokens()->delete();
+
+                // Terminate all active web sessions for this user when using database sessions.
+                if (config('session.driver') === 'database') {
+                    DB::connection(config('session.connection'))
+                        ->table(config('session.table', 'sessions'))
+                        ->where('user_id', $user->getKey())
+                        ->delete();
+                }
+
                 event(new PasswordReset($user));
             },
         );
 
-        return $status === Password::PASSWORD_RESET;
+        if ($status !== Password::PASSWORD_RESET) {
+            return false;
+        }
+
+        if (Auth::guard('web')->check()) {
+            $this->logout();
+        }
+
+        return true;
     }
 
     /**

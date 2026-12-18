@@ -4,15 +4,15 @@ namespace App\Providers;
 
 use App\Enums\UserRole;
 use App\Models\User;
-use App\Services\Auth\AuthContract;
-use App\Services\Auth\AuthServices;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -21,7 +21,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(AuthContract::class, AuthServices::class);
+        // Service bindings are declared via #[Bind] attributes on each Contract interface.
     }
 
     /**
@@ -31,11 +31,44 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::before(fn (User $user): ?bool => $user->hasRole(UserRole::SuperAdmin) ? true : null);
 
+        Password::defaults(fn (): Password => Password::min(8)->letters()->numbers());
+
         ResetPassword::createUrlUsing(function (User $user, string $token): string {
-            return route('admin.password.reset', [
-                'token' => $token,
-                'email' => $user->getEmailForPasswordReset(),
-            ]);
+            $minutes = (int) config('auth.passwords.users.expire', 15);
+            $appUrl = rtrim((string) config('app.url'), '/');
+
+            if ($appUrl === '') {
+                return URL::temporarySignedRoute(
+                    'admin.password.reset',
+                    now()->addMinutes($minutes),
+                    [
+                        'token' => $token,
+                        'email' => $user->getEmailForPasswordReset(),
+                    ],
+                );
+            }
+
+            $scheme = parse_url($appUrl, PHP_URL_SCHEME);
+
+            URL::forceRootUrl($appUrl);
+
+            if (is_string($scheme) && $scheme !== '') {
+                URL::forceScheme($scheme);
+            }
+
+            try {
+                return URL::temporarySignedRoute(
+                    'admin.password.reset',
+                    now()->addMinutes($minutes),
+                    [
+                        'token' => $token,
+                        'email' => $user->getEmailForPasswordReset(),
+                    ],
+                );
+            } finally {
+                URL::forceRootUrl(null);
+                URL::forceScheme(null);
+            }
         });
 
         RateLimiter::for('admin-login', function (Request $request): Limit {
