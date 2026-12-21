@@ -65,5 +65,6 @@ jobs:
             git reset --hard origin/main
 
             docker compose up -d --build --remove-orphans
+            docker compose exec -T -u www-data -e COMPOSER_HOME=/tmp/composer app composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
             docker image prune -f
             docker compose ps

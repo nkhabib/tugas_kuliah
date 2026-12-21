@@ -77,6 +77,7 @@ COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/99-opcache.ini
 COPY docker/php/zzz-app.conf /usr/local/etc/php-fpm.d/zzz-app.conf
 
 COPY --chown=www-data:www-data . .
+COPY --from=vendor /usr/bin/composer /usr/bin/composer
 COPY --from=vendor --chown=www-data:www-data /app/vendor ./vendor
 COPY --from=assets --chown=www-data:www-data /app/public ./public
 
