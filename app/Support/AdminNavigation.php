@@ -72,10 +72,10 @@ class AdminNavigation
             ] : null,
             $user->hasRole(UserRole::SuperAdmin) ? [
                 'label' => 'Role & Izin',
-                'route' => null,
-                'active' => false,
+                'route' => 'admin.roles.index',
+                'active' => request()->routeIs('admin.roles.*'),
                 'icon' => 'shield',
-                'badge' => 'Soon',
+                'badge' => null,
             ] : null,
         ]));
 

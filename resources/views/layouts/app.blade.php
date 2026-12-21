@@ -20,6 +20,7 @@
                 *, *::before, *::after { box-sizing: border-box; }
                 [x-cloak] { display: none !important; }
                 :root {
+                    color-scheme: light;
                     --bg-page: #e9eef5;
                     --bg-surface: #f5f7fb;
                     --bg-subtle: #e2e8f0;
@@ -29,14 +30,19 @@
                     --accent: #4f46e5;
                     --accent-hover: #4338ca;
                     --accent-text: #f8fafc;
+                    --accent-soft-bg: rgba(79, 70, 229, 0.12);
                     --danger-bg: #fef2f2;
                     --danger-border: #fecaca;
                     --danger-text: #b91c1c;
                     --success-bg: #ecfdf5;
                     --success-border: #a7f3d0;
                     --success-text: #047857;
+                    --info-bg: #eff6ff;
+                    --info-border: #bfdbfe;
+                    --info-text: #1d4ed8;
                 }
                 html.dark {
+                    color-scheme: dark;
                     --bg-page: #0b1120;
                     --bg-surface: #111827;
                     --bg-subtle: #1e293b;
@@ -46,12 +52,16 @@
                     --accent: #6366f1;
                     --accent-hover: #4f46e5;
                     --accent-text: #f8fafc;
+                    --accent-soft-bg: rgba(99, 102, 241, 0.18);
                     --danger-bg: #450a0a;
                     --danger-border: #7f1d1d;
                     --danger-text: #fca5a5;
                     --success-bg: #052e16;
                     --success-border: #14532d;
                     --success-text: #86efac;
+                    --info-bg: #172554;
+                    --info-border: #1e40af;
+                    --info-text: #bfdbfe;
                 }
                 body {
                     margin: 0;
@@ -62,6 +72,7 @@
                     -webkit-font-smoothing: antialiased;
                 }
                 a { color: inherit; text-decoration: none; }
+                button { font: inherit; color: inherit; background: transparent; border: 0; }
                 .min-h-screen { min-height: 100vh; }
                 .min-w-0 { min-width: 0; }
                 .flex { display: flex; }
@@ -167,8 +178,11 @@
                 .shadow-sm { box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); }
                 .shadow-lg { box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.12); }
                 .ui-surface { background: var(--bg-surface); }
-                .ui-subtle { background: var(--bg-subtle); }
+                .ui-subtle { background: var(--bg-subtle); color: var(--text-main); }
+                .ui-text-main { color: var(--text-main); }
                 .ui-muted { color: var(--text-muted); }
+                .ui-list-item { background: var(--bg-subtle); border-color: var(--border-color); color: var(--text-main); }
+                .ui-list-item-active { background: var(--accent-soft-bg); border-color: var(--accent); color: var(--text-main); }
                 .ui-nav-active { background: var(--accent); color: var(--accent-text); }
                 .ui-nav-item:hover { background: var(--bg-subtle); color: var(--text-main); }
                 .ui-icon-btn { background: var(--bg-surface); color: var(--text-main); border-color: var(--border-color); }
@@ -196,8 +210,17 @@
                     border: 1px solid var(--border-color);
                     cursor: pointer;
                 }
+                .ui-btn-danger {
+                    background: #dc2626;
+                    color: #f8fafc;
+                    border: 1px solid transparent;
+                    cursor: pointer;
+                }
+                .ui-btn-danger:hover { background: #b91c1c; }
+                .overflow-x-auto { overflow-x: auto; }
                 .ui-alert-error { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
                 .ui-alert-success { background: var(--success-bg); border-color: var(--success-border); color: var(--success-text); }
+                .ui-alert-info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
                 .ui-error-text { color: var(--danger-text); font-size: 0.75rem; margin-top: 0.375rem; }
                 .ui-backdrop { background: rgb(0 0 0 / 0.45); }
                 @media (min-width: 640px) {
@@ -208,6 +231,7 @@
                 }
                 @media (min-width: 768px) {
                     .md\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+                    .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
                 }
                 @media (min-width: 1024px) {
                     .lg\:hidden { display: none; }
