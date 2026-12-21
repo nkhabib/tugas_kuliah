@@ -76,6 +76,13 @@ class AdminNavigation
                 'icon' => 'shield',
                 'badge' => null,
             ] : null,
+            $user->can(UserPermission::ViewActivityLogs->value) ? [
+                'label' => 'Log Aktivitas',
+                'route' => 'admin.activity-logs.index',
+                'active' => request()->routeIs('admin.activity-logs.*'),
+                'icon' => 'activity',
+                'badge' => null,
+            ] : null,
         ]));
 
         if ($adminItems !== []) {

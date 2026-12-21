@@ -15,6 +15,7 @@ enum UserPermission: string
     case DeleteUsers = 'users.delete';
     case ManageUsers = 'users.manage';
     case ManageRoles = 'roles.manage';
+    case ViewActivityLogs = 'activity_logs.view';
 
     /**
      * Get all permission values.

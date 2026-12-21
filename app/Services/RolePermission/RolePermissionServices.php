@@ -99,7 +99,20 @@ class RolePermissionServices implements RolePermissionContract
 
         $this->permissionRegistrar->forgetCachedPermissions();
 
-        return $role->load('permissions')->loadCount('users');
+        $role->load('permissions')->loadCount('users');
+
+        activity('roles')
+            ->event('created')
+            ->performedOn($role)
+            ->withChanges([
+                'attributes' => [
+                    'name' => $role->name,
+                    'permissions' => $role->permissions->pluck('name')->sort()->values()->all(),
+                ],
+            ])
+            ->log("Created role ':subject.name'.");
+
+        return $role;
     }
 
     /**
@@ -107,13 +120,29 @@ class RolePermissionServices implements RolePermissionContract
      */
     public function syncRolePermissions(Role $role, array $permissions): Role
     {
+        $oldPermissions = $role->permissions()->pluck('name')->sort()->values()->all();
+
         DB::transaction(function () use ($role, $permissions): void {
             $role->syncPermissions($this->resolveWebPermissions($permissions));
         });
 
         $this->permissionRegistrar->forgetCachedPermissions();
 
-        return $role->refresh()->load('permissions')->loadCount('users');
+        $updated = $role->refresh()->load('permissions')->loadCount('users');
+        $newPermissions = $updated->permissions->pluck('name')->sort()->values()->all();
+
+        if ($oldPermissions !== $newPermissions) {
+            activity('roles')
+                ->event('permissions_synced')
+                ->performedOn($updated)
+                ->withChanges([
+                    'old' => ['permissions' => $oldPermissions],
+                    'attributes' => ['permissions' => $newPermissions],
+                ])
+                ->log("Updated permissions for role ':subject.name'.");
+        }
+
+        return $updated;
     }
 
     /**
@@ -129,12 +158,25 @@ class RolePermissionServices implements RolePermissionContract
             throw new InvalidArgumentException('Role masih digunakan oleh user. Pindahkan role user terlebih dahulu.');
         }
 
+        $roleName = $role->name;
+        $rolePermissions = $role->permissions()->pluck('name')->sort()->values()->all();
+
         DB::transaction(function () use ($role): void {
             $role->syncPermissions([]);
             $role->delete();
         });
 
         $this->permissionRegistrar->forgetCachedPermissions();
+
+        activity('roles')
+            ->event('deleted')
+            ->withChanges([
+                'old' => [
+                    'name' => $roleName,
+                    'permissions' => $rolePermissions,
+                ],
+            ])
+            ->log("Deleted role '{$roleName}'.");
     }
 
     /**
@@ -151,6 +193,16 @@ class RolePermissionServices implements RolePermissionContract
 
         $this->permissionRegistrar->forgetCachedPermissions();
 
+        activity('permissions')
+            ->event('created')
+            ->performedOn($permission)
+            ->withChanges([
+                'attributes' => [
+                    'name' => $permission->name,
+                ],
+            ])
+            ->log("Created permission ':subject.name'.");
+
         return $permission;
     }
 
@@ -163,6 +215,8 @@ class RolePermissionServices implements RolePermissionContract
             throw new InvalidArgumentException('Izin bawaan artikel tidak dapat dihapus.');
         }
 
+        $permissionName = $permission->name;
+
         DB::transaction(function () use ($permission): void {
             $permission->roles()->detach();
             $permission->users()->detach();
@@ -170,6 +224,15 @@ class RolePermissionServices implements RolePermissionContract
         });
 
         $this->permissionRegistrar->forgetCachedPermissions();
+
+        activity('permissions')
+            ->event('deleted')
+            ->withChanges([
+                'old' => [
+                    'name' => $permissionName,
+                ],
+            ])
+            ->log("Deleted permission '{$permissionName}'.");
     }
 
     /**
@@ -185,6 +248,9 @@ class RolePermissionServices implements RolePermissionContract
 
         $role = Role::findByName($normalizedRole, 'web');
 
+        $oldRole = $target->getRoleNames()->first();
+        $oldPermissions = $target->permissions()->pluck('name')->sort()->values()->all();
+
         DB::transaction(function () use ($target, $role, $directPermissions): void {
             $target->syncRoles([$role]);
             $target->syncPermissions($this->resolveWebPermissions($directPermissions));
@@ -192,7 +258,29 @@ class RolePermissionServices implements RolePermissionContract
 
         $this->permissionRegistrar->forgetCachedPermissions();
 
-        return $target->refresh()->load(['roles', 'permissions']);
+        $updated = $target->refresh()->load(['roles', 'permissions']);
+        $newRole = $updated->getRoleNames()->first();
+        $newPermissions = $updated->permissions->pluck('name')->sort()->values()->all();
+
+        if ($oldRole !== $newRole || $oldPermissions !== $newPermissions) {
+            activity('users')
+                ->event('access_updated')
+                ->performedOn($updated)
+                ->causedBy($actor)
+                ->withChanges([
+                    'old' => [
+                        'role' => $oldRole,
+                        'direct_permissions' => $oldPermissions,
+                    ],
+                    'attributes' => [
+                        'role' => $newRole,
+                        'direct_permissions' => $newPermissions,
+                    ],
+                ])
+                ->log("Updated access control for user ':subject.name'.");
+        }
+
+        return $updated;
     }
 
     /**

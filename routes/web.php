@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AuthController;
+use App\Livewire\Admin\ActivityLogs;
 use App\Livewire\Admin\Auth\Login;
 use App\Livewire\Admin\Auth\ResetPassword;
 use App\Livewire\Admin\Dashboard;
@@ -30,6 +31,10 @@ Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(f
 
         Route::middleware('permission:roles.manage')->group(function (): void {
             Route::get('/roles-permissions', RolePermissions::class)->name('roles.index');
+        });
+
+        Route::middleware('permission:activity_logs.view')->group(function (): void {
+            Route::get('/activity-logs', ActivityLogs::class)->name('activity-logs.index');
         });
     });
 });

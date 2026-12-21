@@ -13,6 +13,8 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use SensitiveParameter;
+use Spatie\Activitylog\Models\Concerns\HasActivity;
+use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'email', 'password'])]
@@ -20,7 +22,7 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, HasRoles, Notifiable;
+    use HasActivity, HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     /**
      * Spatie Permission guard name shared across web session and Sanctum API.
@@ -63,6 +65,24 @@ class User extends Authenticatable
     public function roleLabel(): ?string
     {
         return $this->primaryRole()?->label() ?? $this->getRoleNames()->first();
+    }
+
+    /**
+     * Configure automatic Spatie activity logging for user model events.
+     */
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('users')
+            ->logOnly(['name', 'email', 'email_verified_at'])
+            ->logOnlyDirty()
+            ->dontLogEmptyChanges()
+            ->setDescriptionForEvent(fn (string $eventName): string => match ($eventName) {
+                'created' => "Created user ':subject.name'.",
+                'updated' => "Updated user ':subject.name'.",
+                'deleted' => "Deleted user ':subject.name'.",
+                default => "User ':subject.name' {$eventName}.",
+            });
     }
 
     /**

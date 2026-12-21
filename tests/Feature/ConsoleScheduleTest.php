@@ -30,5 +30,14 @@ class ConsoleScheduleTest extends TestCase
         $this->assertInstanceOf(Event::class, $clearResetsEvent);
         $this->assertSame('*/15 * * * *', $clearResetsEvent->expression);
         $this->assertTrue($clearResetsEvent->withoutOverlapping);
+
+        $cleanActivityLogEvent = $events->first(
+            fn (Event $event): bool => str_contains((string) $event->command, 'activitylog:clean'),
+        );
+
+        $this->assertInstanceOf(Event::class, $cleanActivityLogEvent);
+        $this->assertSame('0 0 * * *', $cleanActivityLogEvent->expression);
+        $this->assertTrue($cleanActivityLogEvent->withoutOverlapping);
+        $this->assertStringContainsString('--force', (string) $cleanActivityLogEvent->command);
     }
 }
