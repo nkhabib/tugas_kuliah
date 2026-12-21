@@ -43,7 +43,7 @@ jobs:
         uses: tailscale/github-action@v3
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
-          
+
       - name: Deploy via SSH (Docker Compose)
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -51,6 +51,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: 22
+          command_timeout: 20m
           script: |
             set -euo pipefail
             cd /var/www/tugas-kuliah
@@ -63,7 +64,6 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
 
-            docker compose build --no-cache
-            docker compose up -d --remove-orphans
+            docker compose up -d --build --remove-orphans
             docker image prune -f
             docker compose ps
