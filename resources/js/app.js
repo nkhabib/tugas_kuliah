@@ -6,9 +6,10 @@ const swalThemeOptions = () => {
     const isDark = document.documentElement.classList.contains('dark');
 
     return {
-        background: isDark ? '#111827' : '#f5f7fb',
-        color: isDark ? '#e2e8f0' : '#0f172a',
-        cancelButtonColor: isDark ? '#334155' : '#64748b',
+        background: isDark ? '#1e293b' : '#f8fafc',
+        color: isDark ? '#f1f5f9' : '#0f172a',
+        backdrop: isDark ? 'rgba(2, 6, 23, 0.80)' : 'rgba(15, 23, 42, 0.65)',
+        cancelButtonColor: isDark ? '#475569' : '#64748b',
     };
 };
 

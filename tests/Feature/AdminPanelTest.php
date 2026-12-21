@@ -2,12 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserPermission;
 use App\Livewire\Admin\Profile;
+use App\Livewire\Admin\RolePermissions;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class AdminPanelTest extends TestCase
@@ -116,5 +120,47 @@ class AdminPanelTest extends TestCase
             ->assertRedirect(route('admin.login'));
 
         $this->assertGuest();
+    }
+
+    public function test_every_admin_route_enforces_access_control_middleware_and_allows_custom_spatie_roles(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        $noRoleUser = User::factory()->create();
+
+        $this->actingAs($noRoleUser)->get(route('admin.dashboard'))->assertForbidden();
+        $this->actingAs($noRoleUser)->get(route('admin.profile'))->assertForbidden();
+        $this->actingAs($noRoleUser)->get(route('admin.roles.index'))->assertForbidden();
+        $this->actingAs($noRoleUser)->post(route('admin.logout'))->assertForbidden();
+
+        $customRole = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+        $editor = User::factory()->create();
+        $editor->assignRole($customRole);
+
+        $this->actingAs($editor)->get(route('admin.dashboard'))->assertOk();
+        $this->actingAs($editor)->get(route('admin.profile'))->assertOk();
+        $this->actingAs($editor)->get(route('admin.roles.index'))->assertForbidden();
+
+        $editor->givePermissionTo(UserPermission::ViewUsers->value);
+        $this->actingAs($editor)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Manajemen User')
+            ->assertDontSee('Role & Izin');
+    }
+
+    public function test_livewire_persistent_middleware_blocks_requests_when_role_is_revoked(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        $superAdmin = User::factory()->superAdmin()->create();
+        $this->actingAs($superAdmin);
+
+        $component = Livewire::test(RolePermissions::class);
+
+        $superAdmin->syncRoles([]);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $component->call('switchTab', 'users')->assertForbidden();
     }
 }

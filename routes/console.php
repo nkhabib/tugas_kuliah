@@ -17,3 +17,7 @@ Schedule::command('queue:work --stop-when-empty --tries=3 --timeout=30 --max-tim
 Schedule::command('auth:clear-resets')
     ->everyFifteenMinutes()
     ->withoutOverlapping(5);
+
+Schedule::command('activitylog:clean --force')
+    ->daily()
+    ->withoutOverlapping(10);

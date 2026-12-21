@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Enums\UserPermission;
-use App\Enums\UserRole;
 use App\Models\User;
 
 class AdminNavigation
@@ -63,18 +62,25 @@ class AdminNavigation
         ];
 
         $adminItems = array_values(array_filter([
-            $user->hasAnyRole([UserRole::SuperAdmin, UserRole::Admin]) ? [
+            $user->can(UserPermission::ViewUsers->value) ? [
                 'label' => 'Manajemen User',
                 'route' => null,
                 'active' => false,
                 'icon' => 'users',
                 'badge' => 'Soon',
             ] : null,
-            $user->hasRole(UserRole::SuperAdmin) ? [
+            $user->can(UserPermission::ManageRoles->value) ? [
                 'label' => 'Role & Izin',
                 'route' => 'admin.roles.index',
                 'active' => request()->routeIs('admin.roles.*'),
                 'icon' => 'shield',
+                'badge' => null,
+            ] : null,
+            $user->can(UserPermission::ViewActivityLogs->value) ? [
+                'label' => 'Log Aktivitas',
+                'route' => 'admin.activity-logs.index',
+                'active' => request()->routeIs('admin.activity-logs.*'),
+                'icon' => 'activity',
                 'badge' => null,
             ] : null,
         ]));

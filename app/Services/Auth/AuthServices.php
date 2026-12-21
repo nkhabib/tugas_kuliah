@@ -4,6 +4,7 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use App\Support\PasswordResetLimiter;
+use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,9 @@ class AuthServices implements AuthContract
 {
     /**
      * {@inheritDoc}
+     *
+     * Login, Failed, Logout, PasswordResetLinkSent, and PasswordReset activities
+     * are logged automatically by App\Listeners\LogAuthActivity.
      */
     public function login(array $credentials, bool $remember = false): bool
     {
@@ -25,6 +29,8 @@ class AuthServices implements AuthContract
         $user = User::query()->where('email', $email)->first();
 
         if ($user === null || ! $user->canAccessAdmin()) {
+            event(new Failed('web', $user, ['email' => $email]));
+
             return false;
         }
 

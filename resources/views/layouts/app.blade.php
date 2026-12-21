@@ -23,6 +23,7 @@
                     color-scheme: light;
                     --bg-page: #e9eef5;
                     --bg-surface: #f5f7fb;
+                    --bg-modal: #f8fafc;
                     --bg-subtle: #e2e8f0;
                     --text-main: #0f172a;
                     --text-muted: #475569;
@@ -45,6 +46,7 @@
                     color-scheme: dark;
                     --bg-page: #0b1120;
                     --bg-surface: #111827;
+                    --bg-modal: #1e293b;
                     --bg-subtle: #1e293b;
                     --text-main: #e2e8f0;
                     --text-muted: #94a3b8;
@@ -223,6 +225,10 @@
                 .ui-alert-info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
                 .ui-error-text { color: var(--danger-text); font-size: 0.75rem; margin-top: 0.375rem; }
                 .ui-backdrop { background: rgb(0 0 0 / 0.45); }
+                .ui-modal-backdrop { background: rgb(2 6 23 / 0.75); backdrop-filter: blur(4px); }
+                .ui-modal-panel { background: var(--bg-modal); border: 1px solid var(--border-color); box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.45); }
+                html.dark .ui-modal-backdrop { background: rgb(0 0 0 / 0.82); }
+                html.dark .ui-modal-panel { border-color: #475569; box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.1); }
                 @media (min-width: 640px) {
                     .sm\:inline { display: inline; }
                     .sm\:flex { display: flex; }

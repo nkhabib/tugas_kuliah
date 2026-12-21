@@ -23,10 +23,13 @@ class RolePermissionTest extends TestCase
         $creator = User::factory()->creator()->create();
 
         $this->assertTrue($superAdmin->can(UserPermission::PublishArticles->value));
+        $this->assertTrue($superAdmin->can(UserPermission::ViewActivityLogs->value));
         $this->assertTrue($admin->can(UserPermission::PublishArticles->value));
+        $this->assertFalse($admin->can(UserPermission::ViewActivityLogs->value));
         $this->assertTrue($creator->can(UserPermission::CreateArticles->value));
         $this->assertTrue($creator->can(UserPermission::DeleteArticles->value));
         $this->assertFalse($creator->can(UserPermission::PublishArticles->value));
+        $this->assertFalse($creator->can(UserPermission::ViewActivityLogs->value));
     }
 
     public function test_database_seeder_seeds_roles_permissions_and_default_users(): void

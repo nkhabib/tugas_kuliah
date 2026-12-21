@@ -53,11 +53,11 @@ class RolePermissions extends Component
     }
 
     /**
-     * Authorize Super Admin access and initialize the selected role and user.
+     * Authorize role & permission management access and initialize selections.
      */
     public function mount(): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
 
         $firstRole = $this->rolePermissionService->listRoles()->first();
 
@@ -77,7 +77,7 @@ class RolePermissions extends Component
      */
     public function switchTab(string $tab): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
         $this->clearFeedback();
         $this->activeTab = in_array($tab, ['roles', 'users'], true) ? $tab : 'roles';
     }
@@ -87,7 +87,7 @@ class RolePermissions extends Component
      */
     public function selectRole(int $roleId, bool $clearFeedback = true): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
 
         if ($clearFeedback) {
             $this->clearFeedback();
@@ -111,7 +111,7 @@ class RolePermissions extends Component
      */
     public function createRole(): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
         $this->clearFeedback();
 
         $this->newRoleName = Str::lower(trim($this->newRoleName));
@@ -137,7 +137,7 @@ class RolePermissions extends Component
 
         $this->newRoleName = '';
         $this->selectRole($role->id, clearFeedback: false);
-        $this->statusMessage = "Role '{$role->name}' berhasil ditambahkan.";
+        $this->notifySuccess("Role '{$role->name}' berhasil ditambahkan.");
     }
 
     /**
@@ -145,7 +145,7 @@ class RolePermissions extends Component
      */
     public function selectAllRolePermissions(): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
         $this->clearFeedback();
 
         if ($this->selectedRoleId === null) {
@@ -164,7 +164,7 @@ class RolePermissions extends Component
      */
     public function clearRolePermissions(): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
         $this->clearFeedback();
 
         if ($this->selectedRoleId === null) {
@@ -179,11 +179,11 @@ class RolePermissions extends Component
      */
     public function saveRolePermissions(): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
         $this->clearFeedback();
 
         if ($this->selectedRoleId === null) {
-            $this->errorMessage = 'Pilih role terlebih dahulu.';
+            $this->notifyError('Pilih role terlebih dahulu.');
 
             return;
         }
@@ -191,7 +191,7 @@ class RolePermissions extends Component
         $role = Role::query()->where('guard_name', 'web')->find($this->selectedRoleId);
 
         if ($role === null) {
-            $this->errorMessage = 'Role yang dipilih tidak ditemukan.';
+            $this->notifyError('Role yang dipilih tidak ditemukan.');
 
             return;
         }
@@ -206,7 +206,7 @@ class RolePermissions extends Component
 
         $updated = $this->rolePermissionService->syncRolePermissions($role, $validated['rolePermissions'] ?? []);
         $this->rolePermissions = $updated->permissions->pluck('name')->values()->all();
-        $this->statusMessage = "Izin akses untuk role '{$updated->name}' berhasil diperbarui.";
+        $this->notifySuccess("Izin akses untuk role '{$updated->name}' berhasil diperbarui.");
     }
 
     /**
@@ -214,13 +214,13 @@ class RolePermissions extends Component
      */
     public function deleteRole(int $roleId): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
         $this->clearFeedback();
 
         $role = Role::query()->where('guard_name', 'web')->find($roleId);
 
         if ($role === null) {
-            $this->errorMessage = 'Role tidak ditemukan.';
+            $this->notifyError('Role tidak ditemukan.');
 
             return;
         }
@@ -235,11 +235,9 @@ class RolePermissions extends Component
                 $this->rolePermissions = $fallback?->permissions->pluck('name')->values()->all() ?? [];
             }
 
-            $this->statusMessage = "Role '{$roleName}' berhasil dihapus.";
-            $this->dispatch('swal-notify', icon: 'success', title: 'Berhasil', text: $this->statusMessage);
+            $this->notifySuccess("Role '{$roleName}' berhasil dihapus.");
         } catch (InvalidArgumentException $exception) {
-            $this->errorMessage = $exception->getMessage();
-            $this->dispatch('swal-notify', icon: 'error', title: 'Gagal Menghapus', text: $this->errorMessage);
+            $this->notifyError($exception->getMessage(), 'Gagal Menghapus');
         }
     }
 
@@ -248,7 +246,7 @@ class RolePermissions extends Component
      */
     public function selectUser(int $userId, bool $clearFeedback = true): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
 
         if ($clearFeedback) {
             $this->clearFeedback();
@@ -274,7 +272,7 @@ class RolePermissions extends Component
      */
     public function selectAllUserPermissions(): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
         $this->clearFeedback();
 
         if ($this->selectedUserId === null) {
@@ -293,7 +291,7 @@ class RolePermissions extends Component
      */
     public function clearUserPermissions(): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
         $this->clearFeedback();
 
         if ($this->selectedUserId === null) {
@@ -308,13 +306,13 @@ class RolePermissions extends Component
      */
     public function saveUserAccess(): void
     {
-        $this->ensureSuperAdmin();
+        $this->ensureAuthorized();
         $this->clearFeedback();
 
         $actor = Auth::user();
 
         if ($actor === null || $this->selectedUserId === null) {
-            $this->errorMessage = 'Pilih user terlebih dahulu.';
+            $this->notifyError('Pilih user terlebih dahulu.');
 
             return;
         }
@@ -322,7 +320,7 @@ class RolePermissions extends Component
         $target = User::query()->find($this->selectedUserId);
 
         if ($target === null) {
-            $this->errorMessage = 'User tidak ditemukan.';
+            $this->notifyError('User tidak ditemukan.');
 
             return;
         }
@@ -353,9 +351,9 @@ class RolePermissions extends Component
 
             $this->selectedUserRole = (string) ($updated->roles->first()?->name ?? '');
             $this->userDirectPermissions = $updated->permissions->pluck('name')->values()->all();
-            $this->statusMessage = "Hak akses untuk '{$updated->name}' berhasil diperbarui.";
+            $this->notifySuccess("Hak akses untuk '{$updated->name}' berhasil diperbarui.");
         } catch (InvalidArgumentException $exception) {
-            $this->errorMessage = $exception->getMessage();
+            $this->notifyError($exception->getMessage());
         }
     }
 
@@ -387,13 +385,13 @@ class RolePermissions extends Component
     }
 
     /**
-     * Ensure the current authenticated user holds the Super Admin role.
+     * Ensure the current authenticated user is authorized to manage roles and permissions.
      */
-    private function ensureSuperAdmin(): void
+    private function ensureAuthorized(): void
     {
         $user = Auth::user();
 
-        abort_unless($user !== null && $user->hasRole(UserRole::SuperAdmin->value), 403);
+        abort_unless($user !== null && $user->can(UserPermission::ManageRoles->value), 403);
     }
 
     /**
@@ -403,5 +401,23 @@ class RolePermissions extends Component
     {
         $this->statusMessage = '';
         $this->errorMessage = '';
+    }
+
+    /**
+     * Set success banner text and dispatch a SweetAlert2 notification.
+     */
+    private function notifySuccess(string $message, string $title = 'Berhasil'): void
+    {
+        $this->statusMessage = $message;
+        $this->dispatch('swal-notify', icon: 'success', title: $title, text: $message);
+    }
+
+    /**
+     * Set error banner text and dispatch a SweetAlert2 notification.
+     */
+    private function notifyError(string $message, string $title = 'Gagal'): void
+    {
+        $this->errorMessage = $message;
+        $this->dispatch('swal-notify', icon: 'error', title: $title, text: $message);
     }
 }

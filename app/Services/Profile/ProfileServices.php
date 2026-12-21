@@ -9,6 +9,8 @@ class ProfileServices implements ProfileContract
 {
     /**
      * {@inheritDoc}
+     *
+     * Profile attribute changes are logged automatically by the HasActivity trait on User.
      */
     public function updateProfile(User $user, array $data): User
     {
@@ -33,8 +35,18 @@ class ProfileServices implements ProfileContract
      */
     public function updatePassword(User $user, string $password): bool
     {
-        return $user->forceFill([
+        $updated = $user->forceFill([
             'password' => $password,
         ])->save();
+
+        if ($updated) {
+            activity('profile')
+                ->event('password_updated')
+                ->performedOn($user)
+                ->causedBy($user)
+                ->log("Updated password for ':subject.name'.");
+        }
+
+        return $updated;
     }
 }

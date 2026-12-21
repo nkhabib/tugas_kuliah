@@ -19,3 +19,18 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+.swal2-container {
+    backdrop-filter: blur(4px);
+}
+
+.swal2-popup {
+    border: 1px solid #cbd5e1;
+    border-radius: 0.75rem !important;
+    box-shadow: 0 25px 50px -12px rgb(15 23 42 / 0.35), 0 0 0 1px rgb(15 23 42 / 0.08) !important;
+}
+
+html.dark .swal2-popup {
+    border-color: rgb(71 85 105 / 0.85);
+    box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.1) !important;
+}
