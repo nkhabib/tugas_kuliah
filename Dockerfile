@@ -58,11 +58,15 @@ RUN set -eux; \
         libzip-dev \
         oniguruma-dev; \
     docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
+    missing_exts=""; \
     for ext in pdo_mysql bcmath pcntl exif gd intl zip opcache; do \
         if ! php -m | grep -qi "^${ext}$"; then \
-            docker-php-ext-install -j"$(nproc)" "${ext}"; \
+            missing_exts="${missing_exts} ${ext}"; \
         fi; \
     done; \
+    if [ -n "${missing_exts}" ]; then \
+        docker-php-ext-install -j"$(nproc)" ${missing_exts}; \
+    fi; \
     php -m | grep -qi "^pdo_mysql$"; \
     php -m | grep -qi "^pcntl$"; \
     apk del --no-network .build-deps; \
