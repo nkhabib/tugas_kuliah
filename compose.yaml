@@ -36,7 +36,7 @@ services:
       QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
       CACHE_STORE: ${CACHE_STORE:-database}
       AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
-      RUN_SEEDERS: ${RUN_SEEDERS:-false}
+      RUN_SEEDERS: ${RUN_SEEDERS:-true}
       OPTIMIZE_APP: ${OPTIMIZE_APP:-true}
     volumes:
       - storage_app:/var/www/html/storage/app

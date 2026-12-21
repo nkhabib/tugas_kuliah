@@ -81,13 +81,14 @@ if [ "${role}" = "app" ]; then
         su-exec www-data php artisan migrate --force --no-interaction
     fi
 
-    if [ "${RUN_SEEDERS:-false}" = "true" ]; then
+    if [ "${RUN_SEEDERS:-true}" = "true" ]; then
         echo "[entrypoint:app] Menjalankan seeder database..."
         su-exec www-data php artisan db:seed --force --no-interaction
     fi
 
     if [ "${OPTIMIZE_APP:-true}" = "true" ]; then
-        echo "[entrypoint:app] Mengoptimalkan cache konfigurasi, route, event, dan view..."
+        echo "[entrypoint:app] Membersihkan dan mengoptimalkan cache aplikasi..."
+        su-exec www-data php artisan optimize:clear --no-interaction
         su-exec www-data php artisan optimize --no-interaction
     fi
 
