@@ -39,11 +39,12 @@ class User extends Authenticatable
     }
 
     /**
-     * Determine whether the user has one of the allowed admin/editorial roles.
+     * Determine whether the user holds at least one web-guard Spatie role or permission for admin panel access.
      */
     public function canAccessAdmin(): bool
     {
-        return $this->hasAnyRole(UserRole::cases());
+        return $this->roles()->where('guard_name', 'web')->exists()
+            || $this->permissions()->where('guard_name', 'web')->exists();
     }
 
     /**

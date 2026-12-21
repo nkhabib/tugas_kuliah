@@ -3,16 +3,22 @@
 namespace App\Providers;
 
 use App\Enums\UserRole;
+use App\Http\Middleware\EnsureAdminRole;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Livewire\Livewire;
+use Spatie\Permission\Middleware\PermissionMiddleware;
+use Spatie\Permission\Middleware\RoleMiddleware;
+use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -30,6 +36,14 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::before(fn (User $user): ?bool => $user->hasRole(UserRole::SuperAdmin) ? true : null);
+
+        Livewire::addPersistentMiddleware([
+            AuthenticateSession::class,
+            EnsureAdminRole::class,
+            RoleMiddleware::class,
+            PermissionMiddleware::class,
+            RoleOrPermissionMiddleware::class,
+        ]);
 
         Password::defaults(fn (): Password => Password::min(8)->letters()->numbers());
 

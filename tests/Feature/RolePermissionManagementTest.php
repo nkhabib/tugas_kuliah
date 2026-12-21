@@ -46,6 +46,30 @@ class RolePermissionManagementTest extends TestCase
         $this->assertStringNotContainsStringIgnoringCase('laravel', $response->getContent());
     }
 
+    public function test_users_with_roles_manage_permission_via_role_or_direct_permission_can_access_roles_permissions_page(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        $customRole = Role::create(['name' => 'security_editor', 'guard_name' => 'web']);
+        $customRole->givePermissionTo(UserPermission::ManageRoles->value);
+
+        $roleGrantedUser = User::factory()->create();
+        $roleGrantedUser->assignRole($customRole);
+
+        $this->actingAs($roleGrantedUser)
+            ->get(route('admin.roles.index'))
+            ->assertOk()
+            ->assertSee('Role & Izin');
+
+        $directGrantedUser = User::factory()->creator()->create();
+        $directGrantedUser->givePermissionTo(UserPermission::ManageRoles->value);
+
+        $this->actingAs($directGrantedUser)
+            ->get(route('admin.roles.index'))
+            ->assertOk()
+            ->assertSee('Role & Izin');
+    }
+
     public function test_super_admin_can_create_sync_and_delete_custom_role_but_not_core_roles(): void
     {
         $this->seed(RolePermissionSeeder::class);
@@ -57,13 +81,15 @@ class RolePermissionManagementTest extends TestCase
             ->call('createRole')
             ->assertHasNoErrors()
             ->assertSee("Role 'editor_berita' berhasil ditambahkan.")
+            ->assertDispatched('swal-notify', icon: 'success', title: 'Berhasil', text: "Role 'editor_berita' berhasil ditambahkan.")
             ->set('rolePermissions', [
                 UserPermission::ViewArticles->value,
                 UserPermission::PublishArticles->value,
             ])
             ->call('saveRolePermissions')
             ->assertHasNoErrors()
-            ->assertSee("Izin akses untuk role 'editor_berita' berhasil diperbarui.");
+            ->assertSee("Izin akses untuk role 'editor_berita' berhasil diperbarui.")
+            ->assertDispatched('swal-notify', icon: 'success', title: 'Berhasil', text: "Izin akses untuk role 'editor_berita' berhasil diperbarui.");
 
         $customRole = Role::findByName('editor_berita', 'web');
         $this->assertTrue($customRole->hasPermissionTo(UserPermission::PublishArticles->value));

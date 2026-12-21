@@ -9,6 +9,12 @@ enum UserPermission: string
     case EditArticles = 'articles.edit';
     case DeleteArticles = 'articles.delete';
     case PublishArticles = 'articles.publish';
+    case ViewUsers = 'users.view';
+    case CreateUsers = 'users.create';
+    case EditUsers = 'users.edit';
+    case DeleteUsers = 'users.delete';
+    case ManageUsers = 'users.manage';
+    case ManageRoles = 'roles.manage';
 
     /**
      * Get all permission values.

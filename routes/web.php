@@ -28,7 +28,7 @@ Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(f
         Route::get('/profile', Profile::class)->name('profile');
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-        Route::middleware('role:super_admin')->group(function (): void {
+        Route::middleware('permission:roles.manage')->group(function (): void {
             Route::get('/roles-permissions', RolePermissions::class)->name('roles.index');
         });
     });
