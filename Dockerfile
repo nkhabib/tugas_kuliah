@@ -13,11 +13,11 @@ RUN composer install \
     --no-scripts
 
 
-FROM node:22-alpine AS assets
+FROM node:22-slim AS assets
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN npm ci --no-audit --no-fund --include=optional
 
 COPY vite.config.js ./
 COPY resources ./resources
