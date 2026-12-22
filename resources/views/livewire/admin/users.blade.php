@@ -205,32 +205,27 @@
                                             Tidak dapat diubah
                                         </span>
                                     @else
-                                        <div class="inline-flex items-center justify-end gap-2">
+                                        <div class="inline-flex items-center justify-end gap-1.5">
                                             @if ($canEdit)
-                                                <x-button
-                                                    type="button"
-                                                    variant="secondary"
-                                                    class="px-3 py-1.5 text-xs"
+                                                <x-action-button
+                                                    icon="pencil"
+                                                    variant="edit"
+                                                    label="Edit user"
+                                                    wire:key="user-edit-{{ $listedUser->id }}"
                                                     wire:click="openEditModal({{ $listedUser->id }})"
-                                                >
-                                                    <x-admin.icon name="pencil" class="w-3.5 h-3.5" />
-                                                    Edit
-                                                </x-button>
+                                                />
                                             @endif
 
                                             @if ($canDelete && ! $isSelf)
-                                                <x-button
-                                                    type="button"
+                                                <x-action-button
+                                                    icon="trash"
                                                     variant="danger"
-                                                    class="px-3 py-1.5 text-xs"
+                                                    label="Hapus user"
+                                                    wire:key="user-delete-{{ $listedUser->id }}"
                                                     data-confirm-title="Hapus User?"
                                                     :data-confirm-text="'Akun '.$listedUser->name.' ('.$listedUser->email.') akan dihapus permanen.'"
-                                                    x-data
                                                     x-on:click="if (window.confirmLivewireDelete) { window.confirmLivewireDelete($wire, 'deleteUser', {{ $listedUser->id }}, { title: $el.dataset.confirmTitle, text: $el.dataset.confirmText }); } else if (window.confirm($el.dataset.confirmText)) { $wire.deleteUser({{ $listedUser->id }}); }"
-                                                >
-                                                    <x-admin.icon name="trash" class="w-3.5 h-3.5" />
-                                                    Hapus
-                                                </x-button>
+                                                />
                                             @endif
 
                                             @if (! $canEdit && (! $canDelete || $isSelf))

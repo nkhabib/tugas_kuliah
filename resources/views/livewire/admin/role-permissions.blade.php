@@ -78,17 +78,15 @@
                                 @if ($isCoreRole)
                                     <x-badge variant="accent">Bawaan</x-badge>
                                 @else
-                                    <x-button
-                                        type="button"
+                                    <x-action-button
+                                        icon="trash"
                                         variant="danger"
-                                        class="px-2.5 py-1 text-xs"
+                                        label="Hapus role"
+                                        wire:key="role-delete-{{ $role->id }}"
                                         data-confirm-title="Hapus Role?"
                                         :data-confirm-text="'Role '.$role->name.' akan dihapus permanen.'"
-                                        x-data
                                         x-on:click="if (window.confirmLivewireDelete) { window.confirmLivewireDelete($wire, 'deleteRole', {{ $role->id }}, { title: $el.dataset.confirmTitle, text: $el.dataset.confirmText }); } else if (window.confirm($el.dataset.confirmText)) { $wire.deleteRole({{ $role->id }}); }"
-                                    >
-                                        Hapus
-                                    </x-button>
+                                    />
                                 @endif
                             </div>
                         @endforeach

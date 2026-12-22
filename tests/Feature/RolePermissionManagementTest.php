@@ -95,6 +95,9 @@ class RolePermissionManagementTest extends TestCase
         $this->assertTrue($customRole->hasPermissionTo(UserPermission::PublishArticles->value));
         $this->assertFalse($customRole->hasPermissionTo(UserPermission::DeleteArticles->value));
 
+        Livewire::test(RolePermissions::class)
+            ->assertSee('aria-label="Hapus role"', false);
+
         $coreRole = Role::findByName(UserRole::Admin->value, 'web');
 
         Livewire::test(RolePermissions::class)

@@ -60,7 +60,14 @@ class UserManagementTest extends TestCase
             ->get(route('admin.users.index'))
             ->assertOk()
             ->assertSee('Daftar User')
-            ->assertDontSee('Tambah User');
+            ->assertDontSee('Tambah User')
+            ->assertDontSee('aria-label="Edit user"', false)
+            ->assertDontSee('aria-label="Hapus user"', false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertSee('aria-label="Edit user"', false);
     }
 
     public function test_view_only_user_cannot_create_edit_or_delete_users(): void
