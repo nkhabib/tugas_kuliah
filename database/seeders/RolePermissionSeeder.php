@@ -42,6 +42,8 @@ class RolePermissionSeeder extends Seeder
                 UserPermission::EditUsers->value,
                 UserPermission::DeleteUsers->value,
                 UserPermission::ManageUsers->value,
+                UserPermission::ViewSettings->value,
+                UserPermission::EditSettings->value,
             ],
             UserRole::Creator->value => [
                 UserPermission::ViewArticles->value,

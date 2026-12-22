@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Middleware\EnsureAdminRole;
 use App\Listeners\LogAuthActivity;
 use App\Models\User;
+use App\Services\SiteSetting\SiteSettingContract;
 use App\Support\ActivityLogSanitizer;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -15,9 +16,11 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\View\View as BladeView;
 use Livewire\Livewire;
 use Spatie\Activitylog\Actions\LogActivityAction;
 use Spatie\Activitylog\Contracts\Activity as ActivityContract;
@@ -49,6 +52,10 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Event::subscribe(LogAuthActivity::class);
+
+        View::composer(['welcome', 'layouts.app', 'layouts.auth', 'components.admin.sidebar'], function (BladeView $view): void {
+            $view->with('siteSettings', app(SiteSettingContract::class)->get());
+        });
 
         Livewire::addPersistentMiddleware([
             AuthenticateSession::class,

@@ -20,6 +20,8 @@ enum UserPermission: string
     case ManageUsers = 'users.manage';
     case ManageRoles = 'roles.manage';
     case ViewActivityLogs = 'activity_logs.view';
+    case ViewSettings = 'settings.view';
+    case EditSettings = 'settings.edit';
 
     /**
      * Get all permission values.

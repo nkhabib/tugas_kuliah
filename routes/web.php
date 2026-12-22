@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\SiteAssetController;
 use App\Livewire\Admin\ActivityLogs;
 use App\Livewire\Admin\Auth\Login;
 use App\Livewire\Admin\Auth\ResetPassword;
@@ -8,12 +9,17 @@ use App\Livewire\Admin\Categories;
 use App\Livewire\Admin\Dashboard;
 use App\Livewire\Admin\Profile;
 use App\Livewire\Admin\RolePermissions;
+use App\Livewire\Admin\Settings;
 use App\Livewire\Admin\Users;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return view('welcome');
 });
+
+Route::get('/site-assets/{asset}', [SiteAssetController::class, 'show'])
+    ->whereIn('asset', ['logo', 'logo_dark', 'icon'])
+    ->name('site-assets.show');
 
 Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(function (): void {
     Route::middleware('guest')->group(function (): void {
@@ -45,6 +51,10 @@ Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(f
 
         Route::middleware('permission:activity_logs.view')->group(function (): void {
             Route::get('/activity-logs', ActivityLogs::class)->name('activity-logs.index');
+        });
+
+        Route::middleware('permission:settings.view')->group(function (): void {
+            Route::get('/settings', Settings::class)->name('settings.index');
         });
     });
 });

@@ -90,6 +90,13 @@ class AdminNavigation
                 'icon' => 'activity',
                 'badge' => null,
             ] : null,
+            $user->can(UserPermission::ViewSettings->value) ? [
+                'label' => 'Konfigurasi Website',
+                'route' => 'admin.settings.index',
+                'active' => request()->routeIs('admin.settings.*'),
+                'icon' => 'settings',
+                'badge' => null,
+            ] : null,
         ]));
 
         if ($adminItems !== []) {

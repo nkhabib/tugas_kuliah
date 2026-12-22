@@ -1,3 +1,7 @@
+@php
+    $brandName = $siteSettings->site_name ?? 'Portal Editorial';
+    $brandIconUrl = $siteSettings->iconUrl();
+@endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
@@ -5,7 +9,11 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ isset($title) ? $title.' - Portal Editorial' : 'Admin Panel - Portal Editorial' }}</title>
+        @if ($brandIconUrl)
+            <link rel="icon" href="{{ $brandIconUrl }}">
+        @endif
+
+        <title>{{ isset($title) ? $title.' - '.$brandName : 'Admin Panel - '.$brandName }}</title>
 
         <x-theme-script />
 
