@@ -17,6 +17,13 @@
         'close' => '<path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6 6 18" />',
         'logout' => '<path stroke-linecap="round" stroke-linejoin="round" d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" />',
         'chevron-down' => '<path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />',
+        'plus' => '<path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14" />',
+        'pencil' => '<path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 2.651 2.651L8.25 18.401 4.5 19.5l1.099-3.75L16.862 4.487Z" />',
+        'trash' => '<path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16m-10 4v6m4-6v6M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" />',
+        'lock' => '<path stroke-linecap="round" stroke-linejoin="round" d="M16 10V7a4 4 0 0 0-8 0v3m-2 0h12a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z" />',
+        'sort' => '<path stroke-linecap="round" stroke-linejoin="round" d="m8 9 4-4 4 4m0 6-4 4-4-4" />',
+        'sort-asc' => '<path stroke-linecap="round" stroke-linejoin="round" d="m8 14 4-4 4 4" />',
+        'sort-desc' => '<path stroke-linecap="round" stroke-linejoin="round" d="m8 10 4 4 4-4" />',
         default => '<circle cx="12" cy="12" r="3" />',
     };
 @endphp

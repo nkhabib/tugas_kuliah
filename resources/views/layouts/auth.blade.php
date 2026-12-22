@@ -109,7 +109,8 @@
                 .font-semibold { font-weight: 600; }
                 .text-center { text-align: center; }
                 .leading-relaxed { line-height: 1.625; }
-                button:disabled { opacity: 0.6; cursor: not-allowed; }
+                button:not(:disabled), [role="button"]:not([aria-disabled="true"]), a[href], select:not(:disabled), summary, input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input[type="date"]:not(:disabled), input[type="submit"]:not(:disabled), input[type="reset"]:not(:disabled) { cursor: pointer; }
+                button:disabled, [role="button"][aria-disabled="true"], select:disabled, input:disabled { opacity: 0.6; cursor: not-allowed; }
                 .shadow-sm { box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.06); }
                 .ui-surface { background: var(--bg-surface); }
                 .ui-subtle { background: var(--bg-subtle); }

@@ -64,10 +64,10 @@ class AdminNavigation
         $adminItems = array_values(array_filter([
             $user->can(UserPermission::ViewUsers->value) ? [
                 'label' => 'Manajemen User',
-                'route' => null,
-                'active' => false,
+                'route' => 'admin.users.index',
+                'active' => request()->routeIs('admin.users.*'),
                 'icon' => 'users',
-                'badge' => 'Soon',
+                'badge' => null,
             ] : null,
             $user->can(UserPermission::ManageRoles->value) ? [
                 'label' => 'Role & Izin',

@@ -50,6 +50,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Determine whether the user holds the Super Admin role on the web guard.
+     */
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasRole(UserRole::SuperAdmin->value);
+    }
+
+    /**
      * Get the primary UserRole enum assigned to this user.
      */
     public function primaryRole(): ?UserRole

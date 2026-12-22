@@ -139,6 +139,7 @@ class AdminPanelTest extends TestCase
 
         $this->actingAs($editor)->get(route('admin.dashboard'))->assertOk();
         $this->actingAs($editor)->get(route('admin.profile'))->assertOk();
+        $this->actingAs($editor)->get(route('admin.users.index'))->assertForbidden();
         $this->actingAs($editor)->get(route('admin.roles.index'))->assertForbidden();
 
         $editor->givePermissionTo(UserPermission::ViewUsers->value);
@@ -147,6 +148,11 @@ class AdminPanelTest extends TestCase
             ->assertOk()
             ->assertSee('Manajemen User')
             ->assertDontSee('Role & Izin');
+
+        $this->actingAs($editor)
+            ->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertSee('Daftar User');
     }
 
     public function test_livewire_persistent_middleware_blocks_requests_when_role_is_revoked(): void
