@@ -33,6 +33,10 @@ class RolePermissionSeeder extends Seeder
                 UserPermission::EditArticles->value,
                 UserPermission::DeleteArticles->value,
                 UserPermission::PublishArticles->value,
+                UserPermission::ViewCategories->value,
+                UserPermission::CreateCategories->value,
+                UserPermission::EditCategories->value,
+                UserPermission::DeleteCategories->value,
                 UserPermission::ViewUsers->value,
                 UserPermission::CreateUsers->value,
                 UserPermission::EditUsers->value,
@@ -44,6 +48,7 @@ class RolePermissionSeeder extends Seeder
                 UserPermission::CreateArticles->value,
                 UserPermission::EditArticles->value,
                 UserPermission::DeleteArticles->value,
+                UserPermission::ViewCategories->value,
             ],
         ];
 

@@ -50,6 +50,13 @@ class AdminNavigation
                         'icon' => 'document',
                         'badge' => 'Soon',
                     ] : null,
+                    $user->can(UserPermission::ViewCategories->value) ? [
+                        'label' => 'Kategori Artikel',
+                        'route' => 'admin.categories.index',
+                        'active' => request()->routeIs('admin.categories.*'),
+                        'icon' => 'tag',
+                        'badge' => null,
+                    ] : null,
                     $user->can(UserPermission::PublishArticles->value) ? [
                         'label' => 'Review & Terbit',
                         'route' => null,

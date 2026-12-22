@@ -13,31 +13,55 @@ const swalThemeOptions = () => {
     };
 };
 
-window.confirmDelete = async ({
-    title = 'Hapus data?',
-    text = 'Data yang dihapus tidak dapat dikembalikan.',
-    confirmText = 'Ya, Hapus',
+window.confirmAction = async ({
+    title = 'Lanjutkan tindakan?',
+    text = '',
+    icon = 'warning',
+    confirmText = 'Ya, Lanjutkan',
     cancelText = 'Batal',
+    confirmColor = '#4f46e5',
 } = {}) => {
     if (typeof window.Swal?.fire !== 'function') {
-        return window.confirm(`${title}\n\n${text}`);
+        return window.confirm(text ? `${title}\n\n${text}` : title);
     }
 
     const result = await window.Swal.fire({
         ...swalThemeOptions(),
         title,
         text,
-        icon: 'warning',
+        icon,
         showCancelButton: true,
         confirmButtonText: confirmText,
         cancelButtonText: cancelText,
-        confirmButtonColor: '#dc2626',
+        confirmButtonColor: confirmColor,
         reverseButtons: true,
         focusCancel: true,
     });
 
     return Boolean(result.isConfirmed);
 };
+
+window.confirmLivewireAction = (wire, method, id, options = {}) => {
+    window.confirmAction(options).then((confirmed) => {
+        if (confirmed) {
+            wire[method](id);
+        }
+    });
+};
+
+window.confirmDelete = async ({
+    title = 'Hapus data?',
+    text = 'Data yang dihapus tidak dapat dikembalikan.',
+    confirmText = 'Ya, Hapus',
+    cancelText = 'Batal',
+} = {}) => window.confirmAction({
+    title,
+    text,
+    icon: 'warning',
+    confirmText,
+    cancelText,
+    confirmColor: '#dc2626',
+});
 
 window.confirmLivewireDelete = (wire, method, id, options = {}) => {
     window.confirmDelete(options).then((confirmed) => {
