@@ -16,7 +16,7 @@
 <button
     type="{{ $type }}"
     {{ $attributes->merge([
-        'class' => 'inline-flex items-center justify-center gap-2 cursor-pointer transition disabled:opacity-60 disabled:cursor-not-allowed '.$variantClasses,
+        'class' => 'inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition disabled:opacity-60 disabled:cursor-not-allowed '.$variantClasses,
     ]) }}
     @if ($loadingTarget)
         wire:loading.attr="disabled"
@@ -24,10 +24,10 @@
     @endif
 >
     @if ($loadingTarget)
-        <span wire:loading.remove wire:target="{{ $loadingTarget }}">
+        <span wire:loading.remove wire:target="{{ $loadingTarget }}" class="inline-flex items-center justify-center gap-2 whitespace-nowrap">
             {{ $slot }}
         </span>
-        <span wire:loading wire:target="{{ $loadingTarget }}">
+        <span wire:loading wire:target="{{ $loadingTarget }}" class="whitespace-nowrap">
             Memproses...
         </span>
     @else

@@ -1,4 +1,5 @@
 import Swal from 'sweetalert2';
+import './article-editor';
 
 window.Swal = Swal;
 

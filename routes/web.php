@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\Admin\ArticleMediaController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\SiteAssetController;
 use App\Livewire\Admin\ActivityLogs;
+use App\Livewire\Admin\Articles\Create as ArticleCreate;
 use App\Livewire\Admin\Auth\Login;
 use App\Livewire\Admin\Auth\ResetPassword;
 use App\Livewire\Admin\Categories;
@@ -36,6 +38,16 @@ Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(f
         Route::get('/dashboard', Dashboard::class)->name('dashboard');
         Route::get('/profile', Profile::class)->name('profile');
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+        Route::middleware('permission:articles.create')->group(function (): void {
+            Route::get('/articles/create', ArticleCreate::class)->name('articles.create');
+        });
+
+        Route::middleware('permission:articles.view|articles.create|articles.edit|articles.publish')->group(function (): void {
+            Route::get('/article-media/{filename}', [ArticleMediaController::class, 'show'])
+                ->where('filename', 'inline-[0-9a-f\-]+\.(png|jpg|jpeg|webp)')
+                ->name('articles.media.show');
+        });
 
         Route::middleware('permission:categories.view')->group(function (): void {
             Route::get('/categories', Categories::class)->name('categories.index');
