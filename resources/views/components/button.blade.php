@@ -16,7 +16,7 @@
 <button
     type="{{ $type }}"
     {{ $attributes->merge([
-        'class' => 'inline-flex items-center justify-center gap-2 transition disabled:opacity-60 disabled:cursor-not-allowed '.$variantClasses,
+        'class' => 'inline-flex items-center justify-center gap-2 cursor-pointer transition disabled:opacity-60 disabled:cursor-not-allowed '.$variantClasses,
     ]) }}
     @if ($loadingTarget)
         wire:loading.attr="disabled"

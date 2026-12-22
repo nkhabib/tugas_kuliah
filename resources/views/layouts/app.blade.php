@@ -75,6 +75,8 @@
                 }
                 a { color: inherit; text-decoration: none; }
                 button { font: inherit; color: inherit; background: transparent; border: 0; }
+                button:not(:disabled), [role="button"]:not([aria-disabled="true"]), a[href], select:not(:disabled), summary, input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input[type="date"]:not(:disabled), input[type="submit"]:not(:disabled), input[type="reset"]:not(:disabled) { cursor: pointer; }
+                button:disabled, [role="button"][aria-disabled="true"], select:disabled, input:disabled { cursor: not-allowed; }
                 .min-h-screen { min-height: 100vh; }
                 .min-w-0 { min-width: 0; }
                 .flex { display: flex; }

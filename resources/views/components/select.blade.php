@@ -25,7 +25,7 @@
         name="{{ $name }}"
         @if ($required) required @endif
         {{ $attributes->merge([
-            'class' => 'ui-input ui-text-main w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-[#e9eef5] dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500',
+            'class' => 'ui-input ui-text-main w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-[#e9eef5] dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 cursor-pointer disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500',
         ]) }}
     >
         {{ $slot }}
