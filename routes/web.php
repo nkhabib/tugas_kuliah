@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AuthController;
 use App\Livewire\Admin\ActivityLogs;
 use App\Livewire\Admin\Auth\Login;
 use App\Livewire\Admin\Auth\ResetPassword;
+use App\Livewire\Admin\Categories;
 use App\Livewire\Admin\Dashboard;
 use App\Livewire\Admin\Profile;
 use App\Livewire\Admin\RolePermissions;
@@ -29,6 +30,10 @@ Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(f
         Route::get('/dashboard', Dashboard::class)->name('dashboard');
         Route::get('/profile', Profile::class)->name('profile');
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+        Route::middleware('permission:categories.view')->group(function (): void {
+            Route::get('/categories', Categories::class)->name('categories.index');
+        });
 
         Route::middleware('permission:users.view')->group(function (): void {
             Route::get('/users', Users::class)->name('users.index');

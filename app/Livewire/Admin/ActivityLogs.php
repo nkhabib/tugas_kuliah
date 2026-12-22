@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Enums\UserPermission;
+use App\Models\Category;
 use App\Models\User;
 use App\Services\ActivityLog\ActivityLogContract;
 use Illuminate\Contracts\View\View;
@@ -148,6 +149,7 @@ class ActivityLogs extends Component
             'roles' => 'Role',
             'permissions' => 'Izin',
             'users' => 'User',
+            'categories' => 'Kategori Artikel',
             'articles' => 'Artikel',
             null, '' => 'Umum',
             default => Str::headline($logName),
@@ -202,6 +204,10 @@ class ActivityLogs extends Component
 
         if ($activity->subject instanceof User) {
             return "User: {$activity->subject->name}";
+        }
+
+        if ($activity->subject instanceof Category) {
+            return "Kategori: {$activity->subject->name}";
         }
 
         if ($activity->subject !== null && isset($activity->subject->name)) {
