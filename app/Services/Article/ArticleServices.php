@@ -32,22 +32,21 @@ class ArticleServices implements ArticleContract
 
     public const MAX_IMAGE_BYTES = 2_097_152; // 2 MB
 
-    /** @var list<string> Signatures indicating embedded scripts, PHP shells, or SVG XSS payloads. */
-    private const MALICIOUS_PAYLOAD_SIGNATURES = [
-        '<?php',
-        '<?=',
-        '<script',
-        'javascript:',
-        'vbscript:',
-        '<svg',
-        'onload=',
-        'onerror=',
-        'eval(',
-        'base64_decode(',
-        'shell_exec(',
-        'passthru(',
-        '__halt_compiler',
-        'phar://',
+    /** @var list<string> High-confidence patterns for embedded scripts, PHP shells, or SVG XSS payloads. */
+    private const MALICIOUS_PAYLOAD_PATTERNS = [
+        '/<\?php\b/i',
+        '/<\?=\s*[\$a-z_(]/i',
+        '/<script[\s>\/]/i',
+        '/<svg[\s>\/]/i',
+        '/javascript\s*:/i',
+        '/vbscript\s*:/i',
+        '/\bon(?:load|error)\s*=/i',
+        '/\beval\s*\(/i',
+        '/\bbase64_decode\s*\(/i',
+        '/\bshell_exec\s*\(/i',
+        '/\bpassthru\s*\(/i',
+        '/__halt_compiler\b/i',
+        '/phar:\/\//i',
     ];
 
     private const ALLOWED_IMAGE_EXTENSIONS = [
@@ -1099,8 +1098,8 @@ class ArticleServices implements ArticleContract
             throw new InvalidArgumentException('Header berkas gambar tidak valid atau terindikasi dipalsukan.');
         }
 
-        // 3. Scan raw bytes for embedded scripts, PHP webshells, SVG XSS, or dangerous wrappers.
-        $this->rejectMaliciousImagePayload($rawBytes);
+        // 3. Scan for embedded scripts, PHP webshells, SVG XSS, or dangerous wrappers without false-positiving on compressed pixel noise.
+        $this->rejectMaliciousImagePayload($rawBytes, $detectedMime);
 
         // 4. Verify real image dimensions and defend against decompression/pixel bombs.
         $dimensions = @getimagesizefromstring($rawBytes);
@@ -1153,15 +1152,43 @@ class ArticleServices implements ArticleContract
     }
 
     /**
-     * Reject image files containing embedded script, PHP shell, or SVG payload signatures.
+     * Reject image files containing embedded script, PHP shell, or SVG payload patterns.
+     * Trailing bytes after image EOF are checked strictly because compressed pixel streams cannot occur there.
      */
-    private function rejectMaliciousImagePayload(string $bytes): void
+    private function rejectMaliciousImagePayload(string $bytes, string $mime): void
     {
-        foreach (self::MALICIOUS_PAYLOAD_SIGNATURES as $signature) {
-            if (stripos($bytes, $signature) !== false) {
+        $trailing = $this->extractTrailingBytes($bytes, $mime);
+
+        if ($trailing !== '' && (stripos($trailing, '<?=') !== false || stripos($trailing, '<?php') !== false || stripos($trailing, '<script') !== false || stripos($trailing, '<svg') !== false)) {
+            throw new InvalidArgumentException('Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
+        }
+
+        foreach (self::MALICIOUS_PAYLOAD_PATTERNS as $pattern) {
+            if (preg_match($pattern, $bytes) === 1) {
                 throw new InvalidArgumentException('Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
             }
         }
+    }
+
+    /**
+     * Extract bytes appended after a raster image's structural EOF marker (if any).
+     */
+    private function extractTrailingBytes(string $bytes, string $mime): string
+    {
+        if ($mime === 'image/png') {
+            $marker = "IEND\xAE\x42\x60\x82";
+            $pos = strpos($bytes, $marker);
+
+            return $pos === false ? '' : substr($bytes, $pos + strlen($marker));
+        }
+
+        if ($mime === 'image/jpeg') {
+            $pos = strrpos($bytes, "\xFF\xD9");
+
+            return $pos === false ? '' : substr($bytes, $pos + 2);
+        }
+
+        return '';
     }
 
     /**

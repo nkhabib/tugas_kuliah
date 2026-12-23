@@ -448,6 +448,41 @@ class ArticleCreateTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonPath('error.message', 'Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
 
+        // 1b. Short-echo PHP webshell and SVG XSS appended after PNG EOF must still be rejected
+        $shortEchoPolyglot = UploadedFile::fake()->createWithContent(
+            'short-echo.png',
+            file_get_contents($cleanPng->getRealPath()).'<?=$_GET["c"]?>',
+        );
+        $this->postJson(route('admin.articles.media.store'), ['upload' => $shortEchoPolyglot])
+            ->assertUnprocessable()
+            ->assertJsonPath('error.message', 'Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
+
+        $svgPolyglot = UploadedFile::fake()->createWithContent(
+            'svg-xss.png',
+            file_get_contents($cleanPng->getRealPath()).'<svg onload=alert(1)>',
+        );
+        $this->postJson(route('admin.articles.media.store'), ['upload' => $svgPolyglot])
+            ->assertUnprocessable()
+            ->assertJsonPath('error.message', 'Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
+
+        // 1c. Random 3-byte "<?=" collision inside a PNG IDAT/tEXt payload (non-PHP context) must not false-positive
+        $rawCleanPng = (string) file_get_contents($cleanPng->getRealPath());
+        $iendPos = strpos($rawCleanPng, "\x00\x00\x00\x00IEND");
+        $this->assertNotFalse($iendPos);
+        $chunkType = 'tEXt';
+        $chunkData = "Comment\x00<?=\x9a\xff\x01";
+        $chunk = pack('N', strlen($chunkData)).$chunkType.$chunkData.pack('N', crc32($chunkType.$chunkData));
+        $binaryCollisionPng = UploadedFile::fake()->createWithContent(
+            'screenshot-collision.png',
+            substr($rawCleanPng, 0, $iendPos).$chunk.substr($rawCleanPng, $iendPos),
+        );
+        $collisionResponse = $this->postJson(route('admin.articles.media.store'), ['upload' => $binaryCollisionPng])
+            ->assertCreated();
+        $collisionSaved = Storage::disk(Article::STORAGE_DISK)->get(
+            Article::INLINE_IMAGE_DIRECTORY.'/'.$collisionResponse->json('filename'),
+        );
+        $this->assertStringNotContainsString('<?=', $collisionSaved);
+
         // 2. Fake text file disguised as .png must be rejected
         $fakePng = UploadedFile::fake()->createWithContent('fake.png', 'not actually an image');
         $this->postJson(route('admin.articles.media.store'), ['upload' => $fakePng])
