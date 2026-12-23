@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -249,19 +250,7 @@ class ArticleServices implements ArticleContract
      */
     public function deleteInlineImages(array $filenames): void
     {
-        $disk = Storage::disk(Article::STORAGE_DISK);
-
-        foreach (array_unique($filenames) as $filename) {
-            if (! is_string($filename) || preg_match(Article::INLINE_FILENAME_PATTERN, $filename) !== 1) {
-                continue;
-            }
-
-            $relativePath = Article::INLINE_IMAGE_DIRECTORY.'/'.$filename;
-
-            if ($disk->exists($relativePath)) {
-                $disk->delete($relativePath);
-            }
-        }
+        $this->countAndDeleteInlineImages($filenames);
     }
 
     /**
@@ -831,8 +820,15 @@ class ArticleServices implements ArticleContract
                 continue;
             }
 
-            if ($disk->exists($path) && $disk->delete($path)) {
-                $deleted++;
+            try {
+                if ($disk->exists($path) && $disk->delete($path)) {
+                    $deleted++;
+                }
+            } catch (Throwable $exception) {
+                Log::warning('Failed to delete article cover image.', [
+                    'path' => $path,
+                    'error' => $exception->getMessage(),
+                ]);
             }
         }
 
@@ -850,14 +846,21 @@ class ArticleServices implements ArticleContract
         $deleted = 0;
 
         foreach (array_unique($filenames) as $filename) {
-            if (preg_match(Article::INLINE_FILENAME_PATTERN, $filename) !== 1) {
+            if (! is_string($filename) || preg_match(Article::INLINE_FILENAME_PATTERN, $filename) !== 1) {
                 continue;
             }
 
             $relativePath = Article::INLINE_IMAGE_DIRECTORY.'/'.$filename;
 
-            if ($disk->exists($relativePath) && $disk->delete($relativePath)) {
-                $deleted++;
+            try {
+                if ($disk->exists($relativePath) && $disk->delete($relativePath)) {
+                    $deleted++;
+                }
+            } catch (Throwable $exception) {
+                Log::warning('Failed to delete article inline image.', [
+                    'path' => $relativePath,
+                    'error' => $exception->getMessage(),
+                ]);
             }
         }
 

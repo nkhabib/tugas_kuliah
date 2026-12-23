@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureAdminRole;
 use App\Http\Middleware\SecurityHeaders;
+use App\Support\ErrorLogger;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -43,6 +44,9 @@ return Application::configure(basePath: dirname(__DIR__))
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Attach safe, non-sensitive request context once globally for every reported exception.
+        $exceptions->context(static fn (): array => ErrorLogger::requestContext());
+
         $exceptions->render(function (InvalidSignatureException $exception, Request $request) {
             if ($request->routeIs('admin.password.reset')) {
                 return redirect()

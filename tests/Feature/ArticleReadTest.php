@@ -373,31 +373,4 @@ class ArticleReadTest extends TestCase
         $this->actingAs($creatorNoArticles);
         $this->assertTrue(app(ArticleContract::class)->listAuthorsForFilter($creatorNoArticles)->isEmpty());
     }
-
-    public function test_author_filter_dropdown_includes_trashed_article_authors_and_writers_without_articles(): void
-    {
-        $this->seed(RolePermissionSeeder::class);
-
-        $admin = User::factory()->admin()->create(['name' => 'Admin Penulis']);
-        $creatorNoArticles = User::factory()->creator()->create(['name' => 'Creator Baru']);
-        $creatorTrashedOnly = User::factory()->creator()->create(['name' => 'Creator Sampah']);
-        $unrelatedUser = User::factory()->create(['name' => 'Pengguna Biasa']);
-
-        $trashed = Article::factory()->for($creatorTrashedOnly, 'author')->create([
-            'title' => 'Artikel Hanya Di Sampah',
-        ]);
-        $trashed->delete();
-
-        $this->actingAs($admin);
-
-        Livewire::test(ArticleIndex::class)
-            ->assertSee('Admin Penulis')
-            ->assertSee('Creator Baru')
-            ->assertSee('Creator Sampah')
-            ->assertDontSee($unrelatedUser->name);
-
-        // Creator without articles.view_all still receives no author options
-        $this->actingAs($creatorNoArticles);
-        $this->assertTrue(app(\App\Services\Article\ArticleContract::class)->listAuthorsForFilter($creatorNoArticles)->isEmpty());
-    }
 }

@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\ArticleCoverRequest;
 use App\Http\Requests\Admin\ArticleMediaRequest;
 use App\Models\Article;
 use App\Services\Article\ArticleContract;
+use App\Support\ErrorLogger;
 use DateTimeImmutable;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -22,12 +23,18 @@ class ArticleMediaController extends Controller
      */
     public function show(ArticleMediaRequest $request): BinaryFileResponse
     {
-        $filename = (string) $request->validated('filename');
-        $resolved = $this->articleService->resolveInlineImage($filename);
+        return ErrorLogger::run(
+            callback: function () use ($request): BinaryFileResponse {
+                $filename = (string) $request->validated('filename');
+                $resolved = $this->articleService->resolveInlineImage($filename);
 
-        abort_if($resolved === null, 404);
+                abort_if($resolved === null, 404);
 
-        return $this->streamPrivateImage($request, $resolved);
+                return $this->streamPrivateImage($request, $resolved);
+            },
+            onError: static fn () => abort(500, 'Gagal memuat media artikel.'),
+            function: __METHOD__,
+        );
     }
 
     /**
@@ -35,11 +42,17 @@ class ArticleMediaController extends Controller
      */
     public function cover(ArticleCoverRequest $request, Article $article): BinaryFileResponse
     {
-        $resolved = $this->articleService->resolveCoverImage($article);
+        return ErrorLogger::run(
+            callback: function () use ($request, $article): BinaryFileResponse {
+                $resolved = $this->articleService->resolveCoverImage($article);
 
-        abort_if($resolved === null, 404);
+                abort_if($resolved === null, 404);
 
-        return $this->streamPrivateImage($request, $resolved);
+                return $this->streamPrivateImage($request, $resolved);
+            },
+            onError: static fn () => abort(500, 'Gagal memuat gambar sampul artikel.'),
+            function: __METHOD__,
+        );
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Livewire\Concerns\HandlesActionErrors;
 use App\Services\Profile\ProfileContract;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -15,6 +16,8 @@ use Livewire\Component;
 #[Title('Profil Saya')]
 class Profile extends Component
 {
+    use HandlesActionErrors;
+
     public string $name = '';
 
     public string $email = '';
@@ -73,11 +76,18 @@ class Profile extends Component
             'email.unique' => 'Email tersebut sudah digunakan akun lain.',
         ]);
 
-        $updatedUser = $this->profileService->updateProfile($user, $validated);
+        $this->executeSafely(
+            function () use ($user, $validated): void {
+                $updatedUser = $this->profileService->updateProfile($user, $validated);
 
-        $this->name = $updatedUser->name;
-        $this->email = $updatedUser->email;
-        $this->profileStatus = 'Profil berhasil diperbarui.';
+                $this->name = $updatedUser->name;
+                $this->email = $updatedUser->email;
+                $this->profileStatus = 'Profil berhasil diperbarui.';
+            },
+            fallbackMessage: 'Terjadi kesalahan sistem saat memperbarui profil. Silakan coba lagi.',
+            onError: fn (string $message) => $this->addError('name', $message),
+            source: __METHOD__,
+        );
     }
 
     /**
@@ -103,10 +113,17 @@ class Profile extends Component
             'password.confirmed' => 'Konfirmasi password baru tidak cocok.',
         ]);
 
-        $this->profileService->updatePassword($user, $validated['password']);
+        $this->executeSafely(
+            function () use ($user, $validated): void {
+                $this->profileService->updatePassword($user, $validated['password']);
 
-        $this->reset(['current_password', 'password', 'password_confirmation']);
-        $this->passwordStatus = 'Password berhasil diperbarui.';
+                $this->reset(['current_password', 'password', 'password_confirmation']);
+                $this->passwordStatus = 'Password berhasil diperbarui.';
+            },
+            fallbackMessage: 'Terjadi kesalahan sistem saat memperbarui password. Silakan coba lagi.',
+            onError: fn (string $message) => $this->addError('password', $message),
+            source: __METHOD__,
+        );
     }
 
     public function render(): View

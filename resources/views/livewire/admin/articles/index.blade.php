@@ -134,7 +134,7 @@
 
                         @if ($canBulkRequestPublish)
                             <x-button type="button" variant="primary" loadingTarget="bulkRequestPublish"
-                                class="!px-3 !py-1.5 !text-xs" data-confirm-title="Ajukan Publish Terpilih?"
+                                class="!px-3 !py-1.5 !text-xs" data-confirm-title="Ajukan Publish Artikel Terpilih?"
                                 :data-confirm-text="count($selectedIds) .
                                     ' artikel Draft terpilih akan diajukan ke admin untuk ditinjau.'" data-confirm-button="Ya, Ajukan"
                                 x-on:click="window.confirmAction({ title: $el.dataset.confirmTitle, text: $el.dataset.confirmText, icon: 'question', confirmText: $el.dataset.confirmButton, confirmColor: '#4f46e5' }).then((ok) => { if (ok) $wire.bulkRequestPublish(); })">

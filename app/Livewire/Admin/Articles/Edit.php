@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Articles;
 
 use App\Livewire\Admin\Articles\Concerns\ManagesArticleForm;
+use App\Livewire\Concerns\HandlesActionErrors;
 use App\Models\Article;
 use App\Models\User;
 use App\Services\Article\ArticleContract;
@@ -10,7 +11,6 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
-use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -20,7 +20,7 @@ use Livewire\WithFileUploads;
 #[Title('Edit Artikel')]
 class Edit extends Component
 {
-    use ManagesArticleForm, WithFileUploads;
+    use HandlesActionErrors, ManagesArticleForm, WithFileUploads;
 
     public int $articleId;
 
@@ -75,43 +75,49 @@ class Edit extends Component
         $validated = $this->validateFormInputs($record->id);
         $image = $this->featuredImage instanceof UploadedFile ? $this->featuredImage : null;
 
-        try {
-            $updated = $this->articleService->update(
-                actor: $actor,
-                article: $record,
-                data: $this->formPayloadFromValidated($validated),
-                featuredImage: $image,
-                removeCoverImage: $this->removeExistingCover,
-            );
+        $this->executeSafely(
+            function () use ($actor, $record, $validated, $image): void {
+                $updated = $this->articleService->update(
+                    actor: $actor,
+                    article: $record,
+                    data: $this->formPayloadFromValidated($validated),
+                    featuredImage: $image,
+                    removeCoverImage: $this->removeExistingCover,
+                );
 
-            // Clean up any session-uploaded or previously-saved inline images removed from the article.
-            $this->cleanupUnusedUploadedInlineImages($updated->content);
+                // Clean up any session-uploaded or previously-saved inline images removed from the article.
+                $this->cleanupUnusedUploadedInlineImages($updated->content);
 
-            $removedExistingInline = array_values(array_filter(
-                $this->existingInlineImages,
-                static fn (string $filename): bool => ! str_contains($updated->content, $filename),
-            ));
+                $removedExistingInline = array_values(array_filter(
+                    $this->existingInlineImages,
+                    static fn (string $filename): bool => ! str_contains($updated->content, $filename),
+                ));
 
-            if ($removedExistingInline !== []) {
-                $this->articleService->deleteInlineImages($removedExistingInline);
-            }
+                if ($removedExistingInline !== []) {
+                    $this->articleService->deleteInlineImages($removedExistingInline);
+                }
 
-            $this->existingInlineImages = $this->extractInlineImageFilenames($updated->content);
-            $this->uploadedInlineImages = [];
-            $this->featuredImage = null;
-            $this->removeExistingCover = false;
+                $this->existingInlineImages = $this->extractInlineImageFilenames($updated->content);
+                $this->uploadedInlineImages = [];
+                $this->featuredImage = null;
+                $this->removeExistingCover = false;
 
-            $this->statusMessage = "Perubahan artikel \"{$updated->title}\" berhasil disimpan.";
-            $this->dispatch(
-                'swal-notify',
-                icon: 'success',
-                title: 'Perubahan Tersimpan',
-                text: "Artikel \"{$updated->title}\" berhasil diperbarui.",
-            );
-        } catch (InvalidArgumentException $exception) {
-            $this->errorMessage = $exception->getMessage();
-            $this->dispatch('swal-notify', icon: 'error', title: 'Gagal Menyimpan', text: $exception->getMessage());
-        }
+                $this->statusMessage = "Perubahan artikel \"{$updated->title}\" berhasil disimpan.";
+                $this->dispatch(
+                    'swal-notify',
+                    icon: 'success',
+                    title: 'Perubahan Tersimpan',
+                    text: "Artikel \"{$updated->title}\" berhasil diperbarui.",
+                );
+            },
+            fallbackMessage: 'Terjadi kesalahan sistem saat memperbarui artikel. Silakan coba lagi.',
+            errorTitle: 'Gagal Menyimpan',
+            onError: function (string $message, string $title): void {
+                $this->errorMessage = $message;
+                $this->dispatch('swal-notify', icon: 'error', title: $title, text: $message);
+            },
+            source: __METHOD__,
+        );
     }
 
     public function render(): View

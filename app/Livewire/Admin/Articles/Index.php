@@ -4,6 +4,7 @@ namespace App\Livewire\Admin\Articles;
 
 use App\Enums\ArticleStatus;
 use App\Enums\UserPermission;
+use App\Livewire\Concerns\HandlesActionErrors;
 use App\Models\Article;
 use App\Models\User;
 use App\Services\Article\ArticleContract;
@@ -11,7 +12,6 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
-use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -22,7 +22,7 @@ use Livewire\WithPagination;
 #[Title('Berita & Artikel')]
 class Index extends Component
 {
-    use WithPagination;
+    use HandlesActionErrors, WithPagination;
 
     private const SORTABLE_COLUMNS = [
         'title',
@@ -304,17 +304,15 @@ class Index extends Component
      */
     public function bulkDelete(): void
     {
-        $actor = $this->ensureAuthorized();
-        abort_unless($actor->can(UserPermission::DeleteArticles->value), 403);
-        $this->resetFeedback();
+        $this->runBulkOperation(
+            fn (User $actor): bool => $actor->can(UserPermission::DeleteArticles->value),
+            function (User $actor): string {
+                $count = $this->articleService->bulkDelete($actor, $this->selectedIds);
 
-        try {
-            $count = $this->articleService->bulkDelete($actor, $this->selectedIds);
-            $this->clearSelection();
-            $this->notifySuccess("{$count} artikel berhasil dipindahkan ke tempat sampah.", 'Dipindahkan ke Sampah');
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage());
-        }
+                return "{$count} artikel berhasil dipindahkan ke tempat sampah.";
+            },
+            'Dipindahkan ke Sampah',
+        );
     }
 
     /**
@@ -322,19 +320,16 @@ class Index extends Component
      */
     public function bulkForceDelete(): void
     {
-        $actor = $this->ensureAuthorized();
-        abort_unless($actor->can(UserPermission::DeleteArticles->value), 403);
-        $this->resetFeedback();
+        $this->runBulkOperation(
+            fn (User $actor): bool => $actor->can(UserPermission::DeleteArticles->value),
+            function (User $actor): string {
+                $result = $this->articleService->bulkForceDelete($actor, $this->selectedIds);
+                $fileInfo = $result['files_count'] > 0 ? " beserta {$result['files_count']} berkas gambar" : '';
 
-        try {
-            $result = $this->articleService->bulkForceDelete($actor, $this->selectedIds);
-            $this->clearSelection();
-
-            $fileInfo = $result['files_count'] > 0 ? " beserta {$result['files_count']} berkas gambar" : '';
-            $this->notifySuccess("{$result['articles_count']} artikel{$fileInfo} berhasil dihapus permanen.", 'Dihapus Permanen');
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage());
-        }
+                return "{$result['articles_count']} artikel{$fileInfo} berhasil dihapus permanen.";
+            },
+            'Dihapus Permanen',
+        );
     }
 
     /**
@@ -342,10 +337,13 @@ class Index extends Component
      */
     public function bulkPublish(): void
     {
-        $this->runBulkAction(
-            UserPermission::PublishArticles,
-            fn (User $actor): int => $this->articleService->bulkPublish($actor, $this->selectedIds),
-            static fn (int $count): string => "{$count} artikel berhasil diterbitkan.",
+        $this->runBulkOperation(
+            fn (User $actor): bool => $actor->can(UserPermission::PublishArticles->value),
+            function (User $actor): string {
+                $count = $this->articleService->bulkPublish($actor, $this->selectedIds);
+
+                return "{$count} artikel berhasil diterbitkan.";
+            },
             'Terbit',
         );
     }
@@ -355,10 +353,13 @@ class Index extends Component
      */
     public function bulkUnpublish(): void
     {
-        $this->runBulkAction(
-            UserPermission::PublishArticles,
-            fn (User $actor): int => $this->articleService->bulkUnpublish($actor, $this->selectedIds),
-            static fn (int $count): string => "{$count} artikel berhasil di-unpublish (kembali ke draft).",
+        $this->runBulkOperation(
+            fn (User $actor): bool => $actor->can(UserPermission::PublishArticles->value),
+            function (User $actor): string {
+                $count = $this->articleService->bulkUnpublish($actor, $this->selectedIds);
+
+                return "{$count} artikel berhasil di-unpublish (kembali ke draft).";
+            },
             'Batal Terbit',
         );
     }
@@ -368,17 +369,15 @@ class Index extends Component
      */
     public function bulkRequestPublish(): void
     {
-        $actor = $this->ensureAuthorized();
-        abort_unless($this->canUseRequestPublishBulk($actor), 403);
-        $this->resetFeedback();
+        $this->runBulkOperation(
+            fn (User $actor): bool => $this->canUseRequestPublishBulk($actor),
+            function (User $actor): string {
+                $count = $this->articleService->bulkRequestPublish($actor, $this->selectedIds);
 
-        try {
-            $count = $this->articleService->bulkRequestPublish($actor, $this->selectedIds);
-            $this->clearSelection();
-            $this->notifySuccess("{$count} artikel diajukan untuk review admin.", 'Pengajuan Terkirim');
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage());
-        }
+                return "{$count} artikel diajukan untuk review admin.";
+            },
+            'Pengajuan Terkirim',
+        );
     }
 
     /**
@@ -386,17 +385,15 @@ class Index extends Component
      */
     public function bulkCancelRequestPublish(): void
     {
-        $actor = $this->ensureAuthorized();
-        abort_unless($this->canUseRequestPublishBulk($actor), 403);
-        $this->resetFeedback();
+        $this->runBulkOperation(
+            fn (User $actor): bool => $this->canUseRequestPublishBulk($actor),
+            function (User $actor): string {
+                $count = $this->articleService->bulkCancelRequestPublish($actor, $this->selectedIds);
 
-        try {
-            $count = $this->articleService->bulkCancelRequestPublish($actor, $this->selectedIds);
-            $this->clearSelection();
-            $this->notifySuccess("Pengajuan publish untuk {$count} artikel berhasil dibatalkan.", 'Pengajuan Dibatalkan');
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage());
-        }
+                return "Pengajuan publish untuk {$count} artikel berhasil dibatalkan.";
+            },
+            'Pengajuan Dibatalkan',
+        );
     }
 
     public function render(): View
@@ -494,12 +491,11 @@ class Index extends Component
         abort_if($article === null, 404);
         abort_unless(Gate::forUser($actor)->allows($ability, $article), 403);
 
-        try {
-            $callback($actor, $article);
-        } catch (InvalidArgumentException $exception) {
-            $this->errorMessage = $exception->getMessage();
-            $this->dispatch('swal-notify', icon: 'error', title: 'Gagal', text: $exception->getMessage());
-        }
+        $this->executeSafely(
+            fn () => $callback($actor, $article),
+            onError: fn (string $message, string $title) => $this->notifyError($message, $title),
+            source: static::class.'::'.$ability,
+        );
     }
 
     /**
@@ -514,22 +510,23 @@ class Index extends Component
     /**
      * Shared guard wrapper for bulk permission-checked article operations.
      *
-     * @param  callable(User): int  $callback
-     * @param  callable(int): string  $successMessage
+     * @param  callable(User): bool  $isAllowed
+     * @param  callable(User): string  $operation
      */
-    private function runBulkAction(UserPermission $permission, callable $callback, callable $successMessage, string $title): void
+    private function runBulkOperation(callable $isAllowed, callable $operation, string $title): void
     {
         $actor = $this->ensureAuthorized();
-        abort_unless($actor->can($permission->value), 403);
+        abort_unless($isAllowed($actor), 403);
         $this->resetFeedback();
 
-        try {
-            $count = $callback($actor);
-            $this->clearSelection();
-            $this->notifySuccess($successMessage($count), $title);
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage());
-        }
+        $this->executeSafely(
+            function () use ($actor, $operation, $title): void {
+                $message = $operation($actor);
+                $this->clearSelection();
+                $this->notifySuccess($message, $title);
+            },
+            onError: fn (string $message, string $errTitle) => $this->notifyError($message, $errTitle),
+        );
     }
 
     /**

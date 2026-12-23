@@ -3,13 +3,13 @@
 namespace App\Livewire\Admin;
 
 use App\Enums\UserPermission;
+use App\Livewire\Concerns\HandlesActionErrors;
 use App\Models\SiteSetting;
 use App\Services\SiteSetting\SiteSettingContract;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
-use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -21,7 +21,7 @@ use Throwable;
 #[Title('Konfigurasi Website')]
 class Settings extends Component
 {
-    use WithFileUploads;
+    use HandlesActionErrors, WithFileUploads;
 
     private const VALID_TABS = ['branding', 'contact', 'footer', 'seo'];
 
@@ -160,20 +160,22 @@ class Settings extends Component
             return;
         }
 
-        try {
-            $setting = $this->siteSettingService->removeAsset($asset);
-            $this->hydrateAssetUrls($setting);
+        $this->executeSafely(
+            function () use ($asset): void {
+                $setting = $this->siteSettingService->removeAsset($asset);
+                $this->hydrateAssetUrls($setting);
 
-            $label = match ($asset) {
-                'logo' => 'Logo utama',
-                'logo_dark' => 'Logo mode gelap',
-                'icon' => 'Icon / favicon',
-            };
+                $label = match ($asset) {
+                    'logo' => 'Logo utama',
+                    'logo_dark' => 'Logo mode gelap',
+                    'icon' => 'Icon / favicon',
+                };
 
-            $this->notifySuccess("{$label} berhasil dihapus.");
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage());
-        }
+                $this->notifySuccess("{$label} berhasil dihapus.");
+            },
+            onError: fn(string $message, string $title) => $this->notifyError($message, $title),
+            source: __METHOD__,
+        );
     }
 
     /**
@@ -201,36 +203,38 @@ class Settings extends Component
             'icon' => $this->iconFile instanceof UploadedFile ? $this->iconFile : null,
         ];
 
-        try {
-            $setting = $this->siteSettingService->update([
-                'site_name' => $validated['site_name'],
-                'tagline' => $validated['tagline'],
-                'description' => $validated['description'],
-                'contact_email' => $validated['contact_email'],
-                'contact_phone' => $validated['contact_phone'],
-                'whatsapp_number' => $validated['whatsapp_number'],
-                'operational_hours' => $validated['operational_hours'],
-                'address' => $validated['address'],
-                'maps_url' => $validated['maps_url'],
-                'footer_text' => $validated['footer_text'],
-                'copyright_text' => $validated['copyright_text'],
-                'social_facebook' => $validated['social_facebook'],
-                'social_instagram' => $validated['social_instagram'],
-                'social_x' => $validated['social_x'],
-                'social_youtube' => $validated['social_youtube'],
-                'social_tiktok' => $validated['social_tiktok'],
-                'social_linkedin' => $validated['social_linkedin'],
-                'meta_title' => $validated['meta_title'],
-                'meta_description' => $validated['meta_description'],
-                'meta_keywords' => $validated['meta_keywords'],
-            ], $uploads);
+        $this->executeSafely(
+            function () use ($validated, $uploads): void {
+                $setting = $this->siteSettingService->update([
+                    'site_name' => $validated['site_name'],
+                    'tagline' => $validated['tagline'],
+                    'description' => $validated['description'],
+                    'contact_email' => $validated['contact_email'],
+                    'contact_phone' => $validated['contact_phone'],
+                    'whatsapp_number' => $validated['whatsapp_number'],
+                    'operational_hours' => $validated['operational_hours'],
+                    'address' => $validated['address'],
+                    'maps_url' => $validated['maps_url'],
+                    'footer_text' => $validated['footer_text'],
+                    'copyright_text' => $validated['copyright_text'],
+                    'social_facebook' => $validated['social_facebook'],
+                    'social_instagram' => $validated['social_instagram'],
+                    'social_x' => $validated['social_x'],
+                    'social_youtube' => $validated['social_youtube'],
+                    'social_tiktok' => $validated['social_tiktok'],
+                    'social_linkedin' => $validated['social_linkedin'],
+                    'meta_title' => $validated['meta_title'],
+                    'meta_description' => $validated['meta_description'],
+                    'meta_keywords' => $validated['meta_keywords'],
+                ], $uploads);
 
-            $this->reset(['logoFile', 'logoDarkFile', 'iconFile']);
-            $this->hydrateFromSetting($setting);
-            $this->notifySuccess('Konfigurasi website berhasil disimpan.');
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage());
-        }
+                $this->reset(['logoFile', 'logoDarkFile', 'iconFile']);
+                $this->hydrateFromSetting($setting);
+                $this->notifySuccess('Konfigurasi website berhasil disimpan.');
+            },
+            onError: fn(string $message, string $title) => $this->notifyError($message, $title),
+            source: __METHOD__,
+        );
     }
 
     /**

@@ -3,13 +3,13 @@
 namespace App\Livewire\Admin\Articles;
 
 use App\Enums\ArticleStatus;
+use App\Livewire\Concerns\HandlesActionErrors;
 use App\Models\Article;
 use App\Models\User;
 use App\Services\Article\ArticleContract;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
-use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -18,6 +18,8 @@ use Livewire\Component;
 #[Title('Detail Artikel')]
 class Show extends Component
 {
+    use HandlesActionErrors;
+
     public int $articleId;
 
     public string $statusMessage = '';
@@ -120,17 +122,21 @@ class Show extends Component
 
         abort_unless(Gate::forUser($actor)->allows('forceDelete', $record), 403);
 
-        try {
-            $title = $record->title;
-            $filesDeleted = $this->articleService->forceDelete($actor, $record);
-            $fileInfo = $filesDeleted > 0 ? " beserta {$filesDeleted} berkas gambar" : '';
+        $this->executeSafely(
+            function () use ($actor, $record): void {
+                $title = $record->title;
+                $filesDeleted = $this->articleService->forceDelete($actor, $record);
+                $fileInfo = $filesDeleted > 0 ? " beserta {$filesDeleted} berkas gambar" : '';
 
-            session()->flash('article_status', "Artikel \"{$title}\"{$fileInfo} berhasil dihapus permanen.");
-            $this->redirect(route('admin.articles.index', ['trash' => 'only']), navigate: true);
-        } catch (InvalidArgumentException $exception) {
-            $this->errorMessage = $exception->getMessage();
-            $this->dispatch('swal-notify', icon: 'error', title: 'Gagal', text: $exception->getMessage());
-        }
+                session()->flash('article_status', "Artikel \"{$title}\"{$fileInfo} berhasil dihapus permanen.");
+                $this->redirect(route('admin.articles.index', ['trash' => 'only']), navigate: true);
+            },
+            onError: function (string $message, string $title): void {
+                $this->errorMessage = $message;
+                $this->dispatch('swal-notify', icon: 'error', title: $title, text: $message);
+            },
+            source: __METHOD__,
+        );
     }
 
     public function render(): View
@@ -203,12 +209,14 @@ class Show extends Component
 
         abort_unless(Gate::forUser($actor)->allows($ability, $record), 403);
 
-        try {
-            $callback($actor, $record);
-        } catch (InvalidArgumentException $exception) {
-            $this->errorMessage = $exception->getMessage();
-            $this->dispatch('swal-notify', icon: 'error', title: 'Gagal', text: $exception->getMessage());
-        }
+        $this->executeSafely(
+            fn () => $callback($actor, $record),
+            onError: function (string $message, string $title): void {
+                $this->errorMessage = $message;
+                $this->dispatch('swal-notify', icon: 'error', title: $title, text: $message);
+            },
+            source: static::class.'::'.$ability,
+        );
     }
 
     /**

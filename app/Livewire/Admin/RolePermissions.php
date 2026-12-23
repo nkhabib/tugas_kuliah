@@ -4,13 +4,13 @@ namespace App\Livewire\Admin;
 
 use App\Enums\UserPermission;
 use App\Enums\UserRole;
+use App\Livewire\Concerns\HandlesActionErrors;
 use App\Models\User;
 use App\Services\RolePermission\RolePermissionContract;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -20,6 +20,8 @@ use Spatie\Permission\Models\Role;
 #[Title('Role & Izin')]
 class RolePermissions extends Component
 {
+    use HandlesActionErrors;
+
     public string $activeTab = 'roles';
 
     public ?int $selectedRoleId = null;
@@ -133,11 +135,17 @@ class RolePermissions extends Component
             'newRoleName.unique' => 'Role tersebut sudah terdaftar.',
         ]);
 
-        $role = $this->rolePermissionService->createRole($validated['newRoleName']);
+        $this->executeSafely(
+            function () use ($validated): void {
+                $role = $this->rolePermissionService->createRole($validated['newRoleName']);
 
-        $this->newRoleName = '';
-        $this->selectRole($role->id, clearFeedback: false);
-        $this->notifySuccess("Role '{$role->name}' berhasil ditambahkan.");
+                $this->newRoleName = '';
+                $this->selectRole($role->id, clearFeedback: false);
+                $this->notifySuccess("Role '{$role->name}' berhasil ditambahkan.");
+            },
+            onError: fn (string $message, string $title) => $this->notifyError($message, $title),
+            source: __METHOD__,
+        );
     }
 
     /**
@@ -204,9 +212,15 @@ class RolePermissions extends Component
             ],
         ]);
 
-        $updated = $this->rolePermissionService->syncRolePermissions($role, $validated['rolePermissions'] ?? []);
-        $this->rolePermissions = $updated->permissions->pluck('name')->values()->all();
-        $this->notifySuccess("Izin akses untuk role '{$updated->name}' berhasil diperbarui.");
+        $this->executeSafely(
+            function () use ($role, $validated): void {
+                $updated = $this->rolePermissionService->syncRolePermissions($role, $validated['rolePermissions'] ?? []);
+                $this->rolePermissions = $updated->permissions->pluck('name')->values()->all();
+                $this->notifySuccess("Izin akses untuk role '{$updated->name}' berhasil diperbarui.");
+            },
+            onError: fn (string $message, string $title) => $this->notifyError($message, $title),
+            source: __METHOD__,
+        );
     }
 
     /**
@@ -225,20 +239,23 @@ class RolePermissions extends Component
             return;
         }
 
-        try {
-            $roleName = $role->name;
-            $this->rolePermissionService->deleteRole($role);
+        $this->executeSafely(
+            function () use ($role, $roleId): void {
+                $roleName = $role->name;
+                $this->rolePermissionService->deleteRole($role);
 
-            if ($this->selectedRoleId === $roleId) {
-                $fallback = $this->rolePermissionService->listRoles()->first();
-                $this->selectedRoleId = $fallback?->id;
-                $this->rolePermissions = $fallback?->permissions->pluck('name')->values()->all() ?? [];
-            }
+                if ($this->selectedRoleId === $roleId) {
+                    $fallback = $this->rolePermissionService->listRoles()->first();
+                    $this->selectedRoleId = $fallback?->id;
+                    $this->rolePermissions = $fallback?->permissions->pluck('name')->values()->all() ?? [];
+                }
 
-            $this->notifySuccess("Role '{$roleName}' berhasil dihapus.");
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage(), 'Gagal Menghapus');
-        }
+                $this->notifySuccess("Role '{$roleName}' berhasil dihapus.");
+            },
+            errorTitle: 'Gagal Menghapus',
+            onError: fn (string $message, string $title) => $this->notifyError($message, $title),
+            source: __METHOD__,
+        );
     }
 
     /**
@@ -341,20 +358,22 @@ class RolePermissions extends Component
             'selectedUserRole.exists' => 'Role yang dipilih tidak valid.',
         ]);
 
-        try {
-            $updated = $this->rolePermissionService->updateUserAccess(
-                $actor,
-                $target,
-                $validated['selectedUserRole'],
-                $validated['userDirectPermissions'] ?? [],
-            );
+        $this->executeSafely(
+            function () use ($actor, $target, $validated): void {
+                $updated = $this->rolePermissionService->updateUserAccess(
+                    $actor,
+                    $target,
+                    $validated['selectedUserRole'],
+                    $validated['userDirectPermissions'] ?? [],
+                );
 
-            $this->selectedUserRole = (string) ($updated->roles->first()?->name ?? '');
-            $this->userDirectPermissions = $updated->permissions->pluck('name')->values()->all();
-            $this->notifySuccess("Hak akses untuk '{$updated->name}' berhasil diperbarui.");
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage());
-        }
+                $this->selectedUserRole = (string) ($updated->roles->first()?->name ?? '');
+                $this->userDirectPermissions = $updated->permissions->pluck('name')->values()->all();
+                $this->notifySuccess("Hak akses untuk '{$updated->name}' berhasil diperbarui.");
+            },
+            onError: fn (string $message, string $title) => $this->notifyError($message, $title),
+            source: __METHOD__,
+        );
     }
 
     public function render(): View

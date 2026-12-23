@@ -7,6 +7,7 @@ use App\Models\Article;
 use App\Models\Category;
 use App\Services\Article\ArticleContract;
 use App\Services\Article\ArticleServices;
+use App\Support\ErrorLogger;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -296,11 +297,22 @@ trait ManagesArticleForm
         /** @var UploadedFile $file */
         $file = $this->inlineImageFile;
 
-        try {
-            $stored = $this->articleService->storeInlineImage($file);
-        } catch (InvalidArgumentException $exception) {
-            $this->addError('inlineImageFile', $exception->getMessage());
+        $stored = ErrorLogger::run(
+            callback: fn (): array => $this->articleService->storeInlineImage($file),
+            onDomainError: function (InvalidArgumentException $exception): null {
+                $this->addError('inlineImageFile', $exception->getMessage());
 
+                return null;
+            },
+            onError: function (): null {
+                $this->addError('inlineImageFile', 'Terjadi kesalahan sistem saat mengunggah gambar. Silakan coba lagi.');
+
+                return null;
+            },
+            function: __METHOD__,
+        );
+
+        if ($stored === null) {
             return;
         }
 
