@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ArticleMediaController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\SiteAssetController;
+use App\Http\Controllers\SitemapController;
 use App\Livewire\Admin\ActivityLogs;
 use App\Livewire\Admin\Articles\Create as ArticleCreate;
 use App\Livewire\Admin\Articles\Edit as ArticleEdit;
@@ -21,6 +22,12 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return view('welcome');
 });
+
+Route::get('/sitemap.xml', [SitemapController::class, 'index'])
+    ->name('sitemap');
+
+Route::get('/robots.txt', [SitemapController::class, 'robots'])
+    ->name('robots');
 
 Route::get('/site-assets/{asset}', [SiteAssetController::class, 'show'])
     ->whereIn('asset', ['logo', 'logo_dark', 'icon'])

@@ -61,7 +61,7 @@ class SiteSettingServices implements SiteSettingContract
                 return SiteSetting::defaults();
             }
 
-            return array_merge(SiteSetting::defaults(), $record->attributesToArray());
+            return array_merge(SiteSetting::defaults(), $record->getAttributes());
         });
 
         $setting = new SiteSetting;
