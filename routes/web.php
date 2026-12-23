@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Admin\ArticleMediaController;
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\PublicArticleMediaController;
 use App\Http\Controllers\SiteAssetController;
 use App\Http\Controllers\SitemapController;
 use App\Livewire\Admin\ActivityLogs;
@@ -19,9 +21,12 @@ use App\Livewire\Admin\Settings;
 use App\Livewire\Admin\Users;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::get('/', [HomeController::class, 'index'])
+    ->name('home');
+
+Route::get('/articles/{article}/cover', [PublicArticleMediaController::class, 'cover'])
+    ->whereNumber('article')
+    ->name('articles.cover.public');
 
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])
     ->name('sitemap');

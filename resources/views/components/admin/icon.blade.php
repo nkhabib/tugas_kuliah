@@ -35,6 +35,11 @@
         'file-plus' => '<path stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm7 1v4h4M12 11v6m-3-3h6" />',
         'eye' => '<path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />',
         'upload' => '<path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />',
+        'search' => '<circle cx="11" cy="11" r="7" /><path stroke-linecap="round" stroke-linejoin="round" d="m20 20-3.5-3.5" />',
+        'clock' => '<circle cx="12" cy="12" r="9" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2" />',
+        'calendar' => '<rect x="3" y="5" width="18" height="16" rx="2" /><path stroke-linecap="round" stroke-linejoin="round" d="M16 3v4M8 3v4M3 10h18" />',
+        'megaphone' => '<path stroke-linecap="round" stroke-linejoin="round" d="M3 11v2a1 1 0 0 0 1 1h2l3.5 5H11l-1.5-5H13l7 3V7l-7 3H4a1 1 0 0 0-1 1Z" />',
+        'user-plus' => '<path stroke-linecap="round" stroke-linejoin="round" d="M15 21v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1m6.5-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM19 8v6m-3-3h6" />',
         default => '<circle cx="12" cy="12" r="3" />',
     };
 @endphp

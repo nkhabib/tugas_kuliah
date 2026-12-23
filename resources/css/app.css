@@ -48,6 +48,29 @@
     backdrop-filter: blur(4px);
 }
 
+.pub-dialog::backdrop {
+    background: rgb(15 23 42 / 0.65);
+    backdrop-filter: blur(4px);
+}
+
+html.dark .pub-dialog::backdrop {
+    background: rgb(2 6 23 / 0.8);
+}
+
+.tabs-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(148 163 184 / 0.5) transparent;
+}
+
+.tabs-scroll::-webkit-scrollbar {
+    height: 4px;
+}
+
+.tabs-scroll::-webkit-scrollbar-thumb {
+    background-color: rgb(148 163 184 / 0.5);
+    border-radius: 9999px;
+}
+
 .swal2-popup {
     border: 1px solid #cbd5e1;
     border-radius: 0.75rem !important;
