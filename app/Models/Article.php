@@ -201,6 +201,56 @@ class Article extends Model
     }
 
     /**
+     * Return a clean plain-text summary preferring the explicit excerpt over stripped content.
+     */
+    public function summary(int $limit = 160): string
+    {
+        $source = trim((string) ($this->excerpt ?? ''));
+
+        if ($source === '') {
+            $source = strip_tags((string) $this->content);
+            $source = (string) preg_replace('/^:::align-(?:left|center|right|justify)\s*$/m', ' ', $source);
+            $source = (string) preg_replace('/^:::\s*$/m', ' ', $source);
+            $source = (string) preg_replace('/!\[[^\]]*\]\([^)]*\)/', ' ', $source);
+            $source = (string) preg_replace('/\[([^\]]+)\]\([^)]*\)/', '$1', $source);
+            $source = (string) preg_replace('/[#*_`~>]+/', ' ', $source);
+        }
+
+        $normalized = trim((string) preg_replace('/\s+/u', ' ', $source));
+
+        return Str::limit($normalized, $limit);
+    }
+
+    /**
+     * Format the publication timestamp in Indonesian locale for public display.
+     */
+    public function formattedPublishedDate(string $format = 'd M Y'): string
+    {
+        if ($this->published_at === null) {
+            return 'Terbaru';
+        }
+
+        return $this->published_at->copy()->locale('id')->translatedFormat($format);
+    }
+
+    /**
+     * Build a cache-busted public route URL for a published article's cover image.
+     */
+    public function publicCoverUrl(): ?string
+    {
+        $path = trim((string) ($this->featured_image_path ?? ''));
+
+        if ($path === '') {
+            return null;
+        }
+
+        return route('articles.cover.public', [
+            'article' => $this->id,
+            'v' => substr(sha1($path), 0, 10),
+        ]);
+    }
+
+    /**
      * Get the author who created this article.
      *
      * @return BelongsTo<User, $this>

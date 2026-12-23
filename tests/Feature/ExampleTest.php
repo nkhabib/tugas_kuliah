@@ -2,20 +2,23 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
+    use RefreshDatabase;
+
     /**
-     * A basic test example.
+     * Ensure the public homepage renders cleanly without framework branding.
      */
     public function test_the_application_returns_a_successful_response(): void
     {
         $response = $this->get('/');
 
         $response->assertStatus(200)
-            ->assertSee('Dalam Tahap Development')
+            ->assertSee('Gabung')
+            ->assertSee('Berita Utama')
             ->assertSee('Nur Mukhammad Khabib')
             ->assertSee('nur.m.khabib@outlook.com');
 
