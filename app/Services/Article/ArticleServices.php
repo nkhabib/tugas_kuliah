@@ -28,6 +28,28 @@ class ArticleServices implements ArticleContract
 
     public const MAX_IMAGE_DIMENSION = 6000;
 
+    public const MAX_IMAGE_PIXELS = 25_000_000;
+
+    public const MAX_IMAGE_BYTES = 2_097_152; // 2 MB
+
+    /** @var list<string> Signatures indicating embedded scripts, PHP shells, or SVG XSS payloads. */
+    private const MALICIOUS_PAYLOAD_SIGNATURES = [
+        '<?php',
+        '<?=',
+        '<script',
+        'javascript:',
+        'vbscript:',
+        '<svg',
+        'onload=',
+        'onerror=',
+        'eval(',
+        'base64_decode(',
+        'shell_exec(',
+        'passthru(',
+        '__halt_compiler',
+        'phar://',
+    ];
+
     private const ALLOWED_IMAGE_EXTENSIONS = [
         'image/png' => 'png',
         'image/jpeg' => 'jpg',
@@ -902,6 +924,10 @@ class ArticleServices implements ArticleContract
             throw new InvalidArgumentException('Isi artikel wajib diisi.');
         }
 
+        if (preg_match('/!\[[^\]]*\]\(\s*(?:blob:|data:)/i', $content) === 1) {
+            throw new InvalidArgumentException('Masih ada gambar sementara yang belum selesai diunggah. Silakan simpan ulang.');
+        }
+
         $excerpt = $this->nullableTrim($data['excerpt'] ?? null);
         $featuredImageAlt = $this->nullableTrim($data['featured_image_alt'] ?? null);
         $featuredImageCaption = $this->nullableTrim($data['featured_image_caption'] ?? null);
@@ -1032,34 +1058,76 @@ class ArticleServices implements ArticleContract
     }
 
     /**
-     * Strictly validate a raster image (MIME, actual dimensions) and save it on filesystem storage.
+     * Strictly validate a raster image (size, MIME, magic bytes, dimensions, script scan),
+     * re-encode pixels via GD to strip metadata/EXIF/trailing payloads, and store on private disk.
      *
      * @return array{filename: string, path: string}
      */
     private function validateAndStoreImage(UploadedFile $file, string $directory, string $prefix): array
     {
-        $mime = (string) ($file->getMimeType() ?? '');
-        $extension = self::ALLOWED_IMAGE_EXTENSIONS[$mime] ?? null;
+        if (! $file->isValid()) {
+            throw new InvalidArgumentException('Berkas gambar gagal diunggah atau rusak.');
+        }
+
+        $realPath = $file->getRealPath();
+
+        if (! is_string($realPath) || $realPath === '' || ! is_file($realPath)) {
+            throw new InvalidArgumentException('Berkas gambar tidak dapat dibaca.');
+        }
+
+        $rawBytes = file_get_contents($realPath);
+
+        if (! is_string($rawBytes) || $rawBytes === '') {
+            throw new InvalidArgumentException('Berkas gambar kosong.');
+        }
+
+        if (strlen($rawBytes) > self::MAX_IMAGE_BYTES) {
+            throw new InvalidArgumentException('Ukuran gambar maksimal 2 MB.');
+        }
+
+        // 1. Verify actual MIME type from file contents (never trust client extension or Content-Type).
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $detectedMime = (string) ($finfo->buffer($rawBytes) ?: '');
+        $extension = self::ALLOWED_IMAGE_EXTENSIONS[$detectedMime] ?? null;
 
         if ($extension === null) {
             throw new InvalidArgumentException('Format gambar tidak didukung. Gunakan PNG, JPG, JPEG, atau WEBP.');
         }
 
-        $realPath = $file->getRealPath();
-        $dimensions = is_string($realPath) && $realPath !== '' ? @getimagesize($realPath) : false;
+        // 2. Verify authentic binary magic bytes match the detected MIME type.
+        if (! $this->matchesImageMagicBytes($rawBytes, $detectedMime)) {
+            throw new InvalidArgumentException('Header berkas gambar tidak valid atau terindikasi dipalsukan.');
+        }
+
+        // 3. Scan raw bytes for embedded scripts, PHP webshells, SVG XSS, or dangerous wrappers.
+        $this->rejectMaliciousImagePayload($rawBytes);
+
+        // 4. Verify real image dimensions and defend against decompression/pixel bombs.
+        $dimensions = @getimagesizefromstring($rawBytes);
 
         if ($dimensions === false || $dimensions[0] <= 0 || $dimensions[1] <= 0) {
-            throw new InvalidArgumentException('Berkas yang diunggah bukan gambar yang valid.');
+            throw new InvalidArgumentException('Berkas yang diunggah bukan gambar raster yang valid.');
+        }
+
+        if (($dimensions['mime'] ?? '') !== $detectedMime) {
+            throw new InvalidArgumentException('Metadata tipe gambar tidak konsisten dengan isi berkas.');
         }
 
         if ($dimensions[0] > self::MAX_IMAGE_DIMENSION || $dimensions[1] > self::MAX_IMAGE_DIMENSION) {
             throw new InvalidArgumentException('Dimensi gambar terlalu besar (maksimal '.self::MAX_IMAGE_DIMENSION.' × '.self::MAX_IMAGE_DIMENSION.' piksel).');
         }
 
-        $filename = $prefix.'-'.Str::uuid().'.'.$extension;
-        $storedPath = $file->storeAs($directory, $filename, Article::STORAGE_DISK);
+        if (($dimensions[0] * $dimensions[1]) > self::MAX_IMAGE_PIXELS) {
+            throw new InvalidArgumentException('Resolusi gambar terlalu besar (maksimal 25 megapiksel).');
+        }
 
-        if ($storedPath === false) {
+        // 5. Re-encode pixels into a fresh image buffer via GD to strip EXIF, comments, and trailing payloads.
+        $cleanBytes = $this->reencodeCleanImage($rawBytes, $detectedMime);
+
+        $filename = $prefix.'-'.Str::uuid().'.'.$extension;
+        $storedPath = $directory.'/'.$filename;
+
+        if (! Storage::disk(Article::STORAGE_DISK)->put($storedPath, $cleanBytes)) {
             throw new InvalidArgumentException('Gagal menyimpan berkas gambar artikel.');
         }
 
@@ -1067,6 +1135,81 @@ class ArticleServices implements ArticleContract
             'filename' => $filename,
             'path' => $storedPath,
         ];
+    }
+
+    /**
+     * Confirm binary file signature matches the declared raster image MIME type.
+     */
+    private function matchesImageMagicBytes(string $bytes, string $mime): bool
+    {
+        return match ($mime) {
+            'image/png' => str_starts_with($bytes, "\x89PNG\r\n\x1a\n"),
+            'image/jpeg' => str_starts_with($bytes, "\xFF\xD8\xFF"),
+            'image/webp' => strlen($bytes) >= 12
+                && substr($bytes, 0, 4) === 'RIFF'
+                && substr($bytes, 8, 4) === 'WEBP',
+            default => false,
+        };
+    }
+
+    /**
+     * Reject image files containing embedded script, PHP shell, or SVG payload signatures.
+     */
+    private function rejectMaliciousImagePayload(string $bytes): void
+    {
+        foreach (self::MALICIOUS_PAYLOAD_SIGNATURES as $signature) {
+            if (stripos($bytes, $signature) !== false) {
+                throw new InvalidArgumentException('Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
+            }
+        }
+    }
+
+    /**
+     * Decode and re-encode an image via PHP GD to destroy hidden metadata and trailing payloads.
+     */
+    private function reencodeCleanImage(string $rawBytes, string $mime): string
+    {
+        $image = @imagecreatefromstring($rawBytes);
+
+        if ($image === false) {
+            throw new InvalidArgumentException('Berkas gambar rusak atau tidak dapat diproses ulang dengan aman.');
+        }
+
+        ob_start();
+
+        try {
+            $encoded = match ($mime) {
+                'image/png' => (static function ($gd): bool {
+                    imagealphablending($gd, false);
+                    imagesavealpha($gd, true);
+
+                    return imagepng($gd, null, 6);
+                })($image),
+                'image/webp' => (static function ($gd): bool {
+                    imagealphablending($gd, false);
+                    imagesavealpha($gd, true);
+
+                    return imagewebp($gd, null, 85);
+                })($image),
+                'image/jpeg' => imagejpeg($image, null, 88),
+                default => false,
+            };
+
+            $output = ob_get_clean();
+        } catch (Throwable $exception) {
+            ob_end_clean();
+            imagedestroy($image);
+
+            throw $exception;
+        }
+
+        imagedestroy($image);
+
+        if (! $encoded || ! is_string($output) || $output === '') {
+            throw new InvalidArgumentException('Gagal memproses ulang berkas gambar dengan aman.');
+        }
+
+        return $output;
     }
 
     /**

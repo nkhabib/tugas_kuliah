@@ -296,6 +296,29 @@ class ArticleCreateTest extends TestCase
         $this->assertStringContainsString('referrerpolicy="no-referrer"', $previewHtml);
     }
 
+    public function test_markdown_alignment_directives_render_safely_and_ignore_invalid_directives(): void
+    {
+        $content = implode("\n\n", [
+            'Paragraf normal.',
+            ":::align-justify\nTeks rata kanan kiri.\n:::",
+            ":::align-center\n## Judul Tengah\n:::",
+            ":::align-right\nTeks kanan <script>alert(1)</script>\n:::",
+            ":::align-evil\nTidak boleh jadi class bebas.\n:::",
+        ]);
+
+        $html = Article::renderSafeMarkdown($content);
+
+        $this->assertStringContainsString('<p>Paragraf normal.</p>', $html);
+        $this->assertStringContainsString('<div class="text-justify"><p>Teks rata kanan kiri.</p></div>', $html);
+        $this->assertStringContainsString('<div class="text-center"><h2>Judul Tengah</h2></div>', $html);
+        $this->assertStringContainsString('<div class="text-right"><p>Teks kanan alert(1)</p></div>', $html);
+        $this->assertStringNotContainsStringIgnoringCase('<script', $html);
+        $this->assertStringNotContainsString('text-evil', $html);
+
+        // Alignment directive markers must not inflate article word count
+        $this->assertSame(4, Article::countWords(":::align-justify\nSatu dua tiga empat\n:::"));
+    }
+
     public function test_inline_image_is_stored_on_filesystem_streamed_securely_and_cleaned_up_when_unused(): void
     {
         Storage::fake(Article::STORAGE_DISK);
@@ -305,33 +328,31 @@ class ArticleCreateTest extends TestCase
         $category = Category::factory()->create(['is_active' => true]);
         $image = UploadedFile::fake()->image('diagram.png', 800, 500);
 
+        // Guest and view-only users cannot upload inline images via CKEditor endpoint
+        $this->postJson(route('admin.articles.media.store'), ['upload' => $image])
+            ->assertUnauthorized();
+
+        $viewOnly = User::factory()->create();
+        $viewOnly->givePermissionTo(UserPermission::ViewArticles->value);
+        $this->actingAs($viewOnly)
+            ->postJson(route('admin.articles.media.store'), ['upload' => $image])
+            ->assertForbidden();
+
+        // Authorized creator uploads via CKEditor POST endpoint
         $this->actingAs($author);
 
-        $component = Livewire::test(ArticleCreate::class)
-            ->assertSet('editorTab', 'visual')
-            ->call('openInlineImageModal')
-            ->assertSet('showInlineImageModal', true)
-            ->set('inlineImageFile', $image)
-            ->set('inlineImageAlt', 'Diagram [Aman] (2026)')
-            ->call('insertInlineImage')
-            ->assertHasNoErrors()
-            ->assertSet('showInlineImageModal', false)
-            ->assertDispatched('article-insert-markdown', function (string $name, array $params): bool {
-                return isset($params['url'], $params['alt'], $params['filename'], $params['markdown'])
-                    && $params['alt'] === 'Diagram Aman 2026'
-                    && str_starts_with($params['url'], '/khabib/article-media/inline-');
-            });
+        $uploadResponse = $this->postJson(route('admin.articles.media.store'), [
+            'upload' => $image,
+        ])->assertCreated()
+            ->assertJsonStructure(['url', 'filename']);
 
-        /** @var list<string> $filenames */
-        $filenames = $component->get('uploadedInlineImages');
-        $this->assertCount(1, $filenames);
-        $filename = $filenames[0];
+        $filename = (string) $uploadResponse->json('filename');
+        $mediaUrl = (string) $uploadResponse->json('url');
 
         $this->assertMatchesRegularExpression(Article::INLINE_FILENAME_PATTERN, $filename);
         Storage::disk(Article::STORAGE_DISK)->assertExists(Article::INLINE_IMAGE_DIRECTORY.'/'.$filename);
 
         // Authorized streaming returns image with strict security headers
-        $mediaUrl = route('admin.articles.media.show', ['filename' => $filename], false);
         $response = $this->get($mediaUrl)
             ->assertOk()
             ->assertHeader('Content-Type', 'image/png')
@@ -347,22 +368,17 @@ class ArticleCreateTest extends TestCase
         $noPermUser = User::factory()->create();
         $this->actingAs($noPermUser)->get($mediaUrl)->assertForbidden();
 
-        // Save article referencing the image -> file stays on disk, DB holds only Markdown path (not base64)
+        // Register uploaded inline images in Livewire -> referenced kept, unused deleted on save
         $this->actingAs($author);
-        $unusedImage = UploadedFile::fake()->image('unused.webp', 400, 300);
+        $unusedUpload = $this->postJson(route('admin.articles.media.store'), [
+            'upload' => UploadedFile::fake()->image('unused.webp', 400, 300),
+        ])->assertCreated();
+        $unusedFilename = (string) $unusedUpload->json('filename');
 
-        $component
-            ->set('inlineImageFile', $unusedImage)
-            ->set('inlineImageAlt', 'Gambar tidak dipakai')
-            ->call('insertInlineImage')
-            ->assertHasNoErrors();
-
-        /** @var list<string> $allFilenames */
-        $allFilenames = $component->get('uploadedInlineImages');
-        $this->assertCount(2, $allFilenames);
-        $unusedFilename = $allFilenames[1];
-
-        $component
+        Livewire::test(ArticleCreate::class)
+            ->assertSet('editorTab', 'visual')
+            ->call('registerUploadedInlineImage', $filename)
+            ->call('registerUploadedInlineImage', $unusedFilename)
             ->set('title', 'Artikel Dengan Gambar Inline')
             ->set('content', "Paragraf pembuka.\n\n![Diagram Aman 2026]({$mediaUrl})\n\nParagraf penutup.")
             ->set('selectedCategoryIds', [(string) $category->id])
@@ -386,11 +402,9 @@ class ArticleCreateTest extends TestCase
 
         $svg = UploadedFile::fake()->createWithContent('xss.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 
-        Livewire::test(ArticleCreate::class)
-            ->call('openInlineImageModal')
-            ->set('inlineImageFile', $svg)
-            ->call('insertInlineImage')
-            ->assertHasErrors(['inlineImageFile']);
+        $this->postJson(route('admin.articles.media.store'), ['upload' => $svg])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['upload']);
 
         // Service rejects SVG directly as defense in depth
         $service = app(ArticleContract::class);
@@ -401,20 +415,68 @@ class ArticleCreateTest extends TestCase
             $this->assertStringContainsString('Format gambar tidak didukung', $exception->getMessage());
         }
 
-        // Valid upload followed by resetForm deletes the orphan file
-        $validImage = UploadedFile::fake()->image('temp.jpg', 500, 300);
-        $component = Livewire::test(ArticleCreate::class)
-            ->call('openInlineImageModal')
-            ->set('inlineImageFile', $validImage)
-            ->call('insertInlineImage')
-            ->assertHasNoErrors();
-
-        $tempFilename = $component->get('uploadedInlineImages')[0];
+        // Valid upload registered on component followed by resetForm deletes the orphan file
+        $uploadResponse = $this->postJson(route('admin.articles.media.store'), [
+            'upload' => UploadedFile::fake()->image('temp.jpg', 500, 300),
+        ])->assertCreated();
+        $tempFilename = (string) $uploadResponse->json('filename');
         Storage::disk(Article::STORAGE_DISK)->assertExists(Article::INLINE_IMAGE_DIRECTORY.'/'.$tempFilename);
 
-        $component->call('resetForm')
+        Livewire::test(ArticleCreate::class)
+            ->call('registerUploadedInlineImage', $tempFilename)
+            ->call('resetForm')
             ->assertDispatched('article-reset-editor');
+
         Storage::disk(Article::STORAGE_DISK)->assertMissing(Article::INLINE_IMAGE_DIRECTORY.'/'.$tempFilename);
+    }
+
+    public function test_image_security_blocks_polyglot_php_payload_fake_headers_and_blob_urls(): void
+    {
+        Storage::fake(Article::STORAGE_DISK);
+        $this->seed(RolePermissionSeeder::class);
+
+        $author = User::factory()->creator()->create();
+        $category = Category::factory()->create(['is_active' => true]);
+        $this->actingAs($author);
+
+        // 1. Valid PNG bytes appended with an embedded PHP webshell must be rejected
+        $cleanPng = UploadedFile::fake()->image('shell.png', 200, 200);
+        $polyglotBytes = file_get_contents($cleanPng->getRealPath()).'<?php system($_GET["c"]); ?>';
+        $polyglot = UploadedFile::fake()->createWithContent('polyglot.png', $polyglotBytes);
+
+        $this->postJson(route('admin.articles.media.store'), ['upload' => $polyglot])
+            ->assertUnprocessable()
+            ->assertJsonPath('error.message', 'Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
+
+        // 2. Fake text file disguised as .png must be rejected
+        $fakePng = UploadedFile::fake()->createWithContent('fake.png', 'not actually an image');
+        $this->postJson(route('admin.articles.media.store'), ['upload' => $fakePng])
+            ->assertUnprocessable();
+
+        // 3. Valid clean PNG is re-encoded by GD (trailing benign comment stripped cleanly)
+        $withTrailing = UploadedFile::fake()->image('clean.png', 160, 120);
+        $withNoiseBytes = file_get_contents($withTrailing->getRealPath()).'BENIGN_TRAILING_NOISE_MARKER';
+        $withNoise = UploadedFile::fake()->createWithContent('clean.png', $withNoiseBytes);
+
+        $cleanResponse = $this->postJson(route('admin.articles.media.store'), ['upload' => $withNoise])
+            ->assertCreated();
+        $savedPath = Article::INLINE_IMAGE_DIRECTORY.'/'.$cleanResponse->json('filename');
+        $storedBytes = Storage::disk(Article::STORAGE_DISK)->get($savedPath);
+        $this->assertStringNotContainsString('BENIGN_TRAILING_NOISE_MARKER', $storedBytes);
+        $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", $storedBytes);
+
+        // 4. Service defense in depth rejects leftover blob: URLs in saved Markdown
+        $service = app(ArticleContract::class);
+        try {
+            $service->create($author, [
+                'title' => 'Artikel Blob Ditolak',
+                'content' => 'Konten ![Temp](blob:http://localhost/1234-5678)',
+                'category_ids' => [$category->id],
+            ]);
+            $this->fail('Expected blob: image URL to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('gambar sementara', $exception->getMessage());
+        }
     }
 
     public function test_remove_inline_image_deletes_owned_file_immediately_and_ignores_foreign_files(): void
@@ -425,31 +487,33 @@ class ArticleCreateTest extends TestCase
         $author = User::factory()->creator()->create();
         $service = app(ArticleContract::class);
         $foreign = $service->storeInlineImage(UploadedFile::fake()->image('foreign.png', 300, 200));
+        $owned = $service->storeInlineImage(UploadedFile::fake()->image('owned.png', 300, 200));
 
         $this->actingAs($author);
 
-        $component = Livewire::test(ArticleCreate::class)
-            ->call('openInlineImageModal')
-            ->set('inlineImageFile', UploadedFile::fake()->image('owned.png', 300, 200))
-            ->set('inlineImageAlt', 'Foto Uji')
-            ->call('insertInlineImage')
-            ->assertHasNoErrors();
-
-        $ownedFilename = $component->get('uploadedInlineImages')[0];
-        $ownedUrl = route('admin.articles.media.show', ['filename' => $ownedFilename], false);
-
-        $component
-            ->set('content', "Sebelum\n\n![Foto Uji]({$ownedUrl})\n\nSesudah")
+        Livewire::test(ArticleCreate::class)
+            ->call('registerUploadedInlineImage', $owned['filename'])
+            ->set('content', "Sebelum\n\n![Foto Uji]({$owned['url']})\n\nSesudah")
             // Foreign filename must never be deleted
             ->call('removeInlineImage', $foreign['filename'])
             // Owned filename is deleted immediately and stripped from content
-            ->call('removeInlineImage', $ownedFilename)
+            ->call('removeInlineImage', $owned['filename'])
             ->assertSet('uploadedInlineImages', [])
             ->assertSet('content', "Sebelum\n\nSesudah")
             ->assertDispatched('swal-notify');
 
-        Storage::disk(Article::STORAGE_DISK)->assertMissing(Article::INLINE_IMAGE_DIRECTORY.'/'.$ownedFilename);
+        Storage::disk(Article::STORAGE_DISK)->assertMissing(Article::INLINE_IMAGE_DIRECTORY.'/'.$owned['filename']);
         Storage::disk(Article::STORAGE_DISK)->assertExists(Article::INLINE_IMAGE_DIRECTORY.'/'.$foreign['filename']);
+
+        // Silent auto-cleanup call from CKEditor removes the file without popping a disruptive alert
+        $silent = $service->storeInlineImage(UploadedFile::fake()->image('silent.png', 300, 200));
+        Livewire::test(ArticleCreate::class)
+            ->call('registerUploadedInlineImage', $silent['filename'])
+            ->call('removeInlineImage', $silent['filename'], false)
+            ->assertSet('uploadedInlineImages', [])
+            ->assertNotDispatched('swal-notify');
+
+        Storage::disk(Article::STORAGE_DISK)->assertMissing(Article::INLINE_IMAGE_DIRECTORY.'/'.$silent['filename']);
     }
 
     public function test_save_draft_button_renders_icon_and_label_inline(): void

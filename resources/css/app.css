@@ -59,163 +59,111 @@ html.dark .swal2-popup {
     box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.1) !important;
 }
 
-.article-visual-editor:focus {
-    outline: none;
+/* CKEditor 5 theme tokens aligned with soft slate light mode & slate-950 dark mode */
+.article-ckeditor {
+    --ck-border-radius: 0.5rem;
+    --ck-color-base-background: #e9eef5;
+    --ck-color-base-border: #cbd5e1;
+    --ck-color-base-foreground: #f1f5f9;
+    --ck-color-base-text: #0f172a;
+    --ck-color-toolbar-background: #e2e8f0;
+    --ck-color-toolbar-border: #cbd5e1;
+    --ck-color-focus-border: #4f46e5;
+    --ck-color-focus-outer-shadow: rgb(79 70 229 / 0.2);
+    --ck-color-button-default-hover-background: #cbd5e1;
+    --ck-color-button-on-background: #e0e7ff;
+    --ck-color-button-on-color: #3730a3;
+    --ck-color-button-on-hover-background: #c7d2fe;
+    --ck-color-list-background: #f8fafc;
+    --ck-color-list-button-hover-background: #e2e8f0;
+    --ck-color-panel-background: #f8fafc;
+    --ck-color-panel-border: #cbd5e1;
+    --ck-color-dropdown-panel-background: #f8fafc;
+    --ck-color-dropdown-panel-border: #cbd5e1;
+    --ck-color-input-background: #ffffff;
+    --ck-color-input-border: #cbd5e1;
+    --ck-color-input-text: #0f172a;
+    --ck-color-link-default: #4f46e5;
+    --ck-color-labeled-field-label-background: #f8fafc;
 }
 
-.article-visual-editor > p {
-    margin: 0.65rem 0;
+html.dark .article-ckeditor {
+    --ck-color-base-background: #020617;
+    --ck-color-base-border: #334155;
+    --ck-color-base-foreground: #0f172a;
+    --ck-color-base-text: #e2e8f0;
+    --ck-color-toolbar-background: #0f172a;
+    --ck-color-toolbar-border: #1e293b;
+    --ck-color-focus-border: #6366f1;
+    --ck-color-focus-outer-shadow: rgb(99 102 241 / 0.25);
+    --ck-color-text: #e2e8f0;
+    --ck-color-button-default-hover-background: #1e293b;
+    --ck-color-button-default-active-background: #334155;
+    --ck-color-button-on-background: #312e81;
+    --ck-color-button-on-color: #c7d2fe;
+    --ck-color-button-on-hover-background: #3730a3;
+    --ck-color-list-background: #1e293b;
+    --ck-color-list-button-hover-background: #334155;
+    --ck-color-panel-background: #1e293b;
+    --ck-color-panel-border: #475569;
+    --ck-color-dropdown-panel-background: #1e293b;
+    --ck-color-dropdown-panel-border: #475569;
+    --ck-color-input-background: #0f172a;
+    --ck-color-input-border: #475569;
+    --ck-color-input-text: #f1f5f9;
+    --ck-color-link-default: #818cf8;
+    --ck-color-labeled-field-label-background: #1e293b;
 }
 
-.article-visual-editor > p:first-child {
-    margin-top: 0;
+.article-ckeditor .ck.ck-editor__main > .ck-editor__editable {
+    min-height: 24rem;
+    padding: 0.9rem 1.15rem;
+    font-size: 0.9375rem;
+    line-height: 1.65;
 }
 
-.article-visual-editor h2 {
-    font-size: 1.25rem;
-    line-height: 1.75rem;
+.article-ckeditor .ck.ck-toolbar {
+    border-top-left-radius: 0 !important;
+    border-top-right-radius: 0 !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    border-top: 0 !important;
+}
+
+.article-ckeditor .ck.ck-editor__main > .ck-editor__editable:not(.ck-focused),
+.article-ckeditor .ck.ck-editor__main > .ck-editor__editable.ck-focused {
+    border-left: 0 !important;
+    border-right: 0 !important;
+    border-bottom: 0 !important;
+    box-shadow: none !important;
+}
+
+.article-ckeditor .ck-content h2 {
+    font-size: 1.35rem;
     font-weight: 700;
     margin: 1.25rem 0 0.5rem;
 }
 
-.article-visual-editor h3 {
-    font-size: 1.1rem;
-    line-height: 1.6rem;
+.article-ckeditor .ck-content h3 {
+    font-size: 1.125rem;
     font-weight: 600;
     margin: 1rem 0 0.4rem;
 }
 
-.article-visual-editor ul {
+.article-ckeditor .ck-content ul {
     list-style-type: disc;
     padding-left: 1.5rem;
     margin: 0.6rem 0;
 }
 
-.article-visual-editor ol {
+.article-ckeditor .ck-content ol {
     list-style-type: decimal;
     padding-left: 1.5rem;
     margin: 0.6rem 0;
 }
 
-.article-visual-editor blockquote {
-    border-left: 4px solid #6366f1;
-    padding-left: 1rem;
-    margin: 0.85rem 0;
-    font-style: italic;
-    color: #475569;
-}
-
-html.dark .article-visual-editor blockquote {
-    color: #94a3b8;
-}
-
-.article-visual-editor code {
-    border-radius: 0.25rem;
-    background-color: #cbd5e1;
-    padding: 0.1rem 0.35rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.8em;
-}
-
-html.dark .article-visual-editor code {
-    background-color: #1e293b;
-}
-
-.article-visual-editor a {
-    color: #4f46e5;
-    text-decoration: underline;
-}
-
-html.dark .article-visual-editor a {
-    color: #818cf8;
-}
-
-.article-visual-editor hr {
-    border: 0;
-    border-top: 1px solid #cbd5e1;
-    margin: 1.1rem 0;
-}
-
-html.dark .article-visual-editor hr {
-    border-top-color: #334155;
-}
-
-.article-editor-figure {
-    margin: 1rem 0;
-    overflow: hidden;
-    border-radius: 0.75rem;
-    border: 1px solid #cbd5e1;
-    background-color: #f8fafc;
-    user-select: none;
-}
-
-html.dark .article-editor-figure {
-    border-color: #334155;
-    background-color: #0f172a;
-}
-
-.article-editor-img {
-    display: block;
-    width: 100%;
-    max-height: 28rem;
-    object-fit: contain;
-    background-color: #e2e8f0;
-}
-
-html.dark .article-editor-img {
-    background-color: #020617;
-}
-
-.article-editor-figcaption {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    border-top: 1px solid #cbd5e1;
-    font-size: 0.75rem;
-    color: #475569;
-}
-
-html.dark .article-editor-figcaption {
-    border-top-color: #334155;
-    color: #94a3b8;
-}
-
-.article-editor-caption-text {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.article-editor-figure-delete {
-    flex-shrink: 0;
-    border-radius: 0.375rem;
-    border: 1px solid #fecaca;
-    background-color: #fef2f2;
-    padding: 0.25rem 0.6rem;
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: #b91c1c;
-    cursor: pointer;
-    transition: background-color 150ms ease, color 150ms ease;
-}
-
-.article-editor-figure-delete:hover {
-    background-color: #dc2626;
-    border-color: #dc2626;
-    color: #ffffff;
-}
-
-html.dark .article-editor-figure-delete {
-    border-color: #7f1d1d;
-    background-color: rgb(127 29 29 / 0.35);
-    color: #fca5a5;
-}
-
-html.dark .article-editor-figure-delete:hover {
-    background-color: #dc2626;
-    border-color: #dc2626;
-    color: #ffffff;
+.article-ckeditor .ck-content img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.5rem;
 }

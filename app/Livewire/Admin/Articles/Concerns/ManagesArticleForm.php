@@ -7,13 +7,11 @@ use App\Models\Article;
 use App\Models\Category;
 use App\Services\Article\ArticleContract;
 use App\Services\Article\ArticleServices;
-use App\Support\ErrorLogger;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use InvalidArgumentException;
 use Throwable;
 
 trait ManagesArticleForm
@@ -61,14 +59,7 @@ trait ManagesArticleForm
 
     public string $metaDescription = '';
 
-    // Inline content image modal
-    public bool $showInlineImageModal = false;
-
-    public mixed $inlineImageFile = null;
-
-    public string $inlineImageAlt = '';
-
-    /** @var list<string> Newly uploaded inline images in the current editing session. */
+    /** @var list<string> Inline images uploaded in the current editing session (via CKEditor). */
     public array $uploadedInlineImages = [];
 
     // Feedback
@@ -250,95 +241,9 @@ trait ManagesArticleForm
     }
 
     /**
-     * Open the modal for safely uploading and inserting an inline content image.
+     * Track a validated inline image filename uploaded via CKEditor so unused files are cleaned up on save/reset.
      */
-    public function openInlineImageModal(): void
-    {
-        $this->authorizeFormAction();
-
-        $this->inlineImageFile = null;
-        $this->inlineImageAlt = '';
-        $this->resetValidation(['inlineImageFile', 'inlineImageAlt']);
-        $this->showInlineImageModal = true;
-    }
-
-    /**
-     * Close the inline image insertion modal and discard any pending upload.
-     */
-    public function closeInlineImageModal(): void
-    {
-        $this->showInlineImageModal = false;
-        $this->inlineImageFile = null;
-        $this->inlineImageAlt = '';
-        $this->resetValidation(['inlineImageFile', 'inlineImageAlt']);
-    }
-
-    /**
-     * Validate and store an inline image on filesystem storage, then insert its Markdown reference into content.
-     */
-    public function insertInlineImage(): void
-    {
-        $this->authorizeFormAction();
-
-        $validated = $this->validate(
-            [
-                'inlineImageFile' => ['required', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
-                'inlineImageAlt' => ['nullable', 'string', 'max:160'],
-            ],
-            [
-                'inlineImageFile.required' => 'Pilih berkas gambar terlebih dahulu.',
-                'inlineImageFile.image' => 'Berkas harus berupa gambar yang valid.',
-                'inlineImageFile.mimes' => 'Format gambar harus PNG, JPG, JPEG, atau WEBP.',
-                'inlineImageFile.max' => 'Ukuran gambar maksimal 2 MB.',
-                'inlineImageAlt.max' => 'Teks alternatif maksimal 160 karakter.',
-            ],
-        );
-
-        /** @var UploadedFile $file */
-        $file = $this->inlineImageFile;
-
-        $stored = ErrorLogger::run(
-            callback: fn (): array => $this->articleService->storeInlineImage($file),
-            onDomainError: function (InvalidArgumentException $exception): null {
-                $this->addError('inlineImageFile', $exception->getMessage());
-
-                return null;
-            },
-            onError: function (): null {
-                $this->addError('inlineImageFile', 'Terjadi kesalahan sistem saat mengunggah gambar. Silakan coba lagi.');
-
-                return null;
-            },
-            function: __METHOD__,
-        );
-
-        if ($stored === null) {
-            return;
-        }
-
-        // Sanitize alt text so special Markdown characters and extra whitespace cannot break syntax.
-        $rawAlt = trim((string) ($validated['inlineImageAlt'] ?? ''));
-        $safeAlt = trim((string) preg_replace('/[\[\]\(\)\r\n\s]+/u', ' ', $rawAlt));
-        $safeAlt = $safeAlt !== '' ? $safeAlt : 'Gambar artikel';
-
-        $markdown = "![{$safeAlt}]({$stored['url']})";
-
-        $this->uploadedInlineImages[] = $stored['filename'];
-        $this->closeInlineImageModal();
-        $this->dispatch(
-            'article-insert-markdown',
-            markdown: $markdown,
-            url: $stored['url'],
-            alt: $safeAlt,
-            filename: $stored['filename'],
-        );
-        $this->dispatch('swal-notify', icon: 'success', title: 'Gambar Disisipkan', text: 'Gambar disimpan aman di storage server dan langsung tampil di editor.');
-    }
-
-    /**
-     * Immediately delete an inline image uploaded in the current session (never foreign or still-saved files).
-     */
-    public function removeInlineImage(string $filename): void
+    public function registerUploadedInlineImage(string $filename): void
     {
         $this->authorizeFormAction();
 
@@ -346,16 +251,36 @@ trait ManagesArticleForm
             return;
         }
 
-        $escapedFilename = preg_quote($filename, '/');
-        $cleaned = (string) preg_replace(
-            '/!\[[^\]]*\]\(\/khabib\/article-media\/'.$escapedFilename.'\)\s*/',
-            '',
-            $this->content,
-        );
-        $this->content = trim((string) preg_replace('/\n{3,}/', "\n\n", $cleaned));
+        if (! in_array($filename, $this->uploadedInlineImages, true)) {
+            $this->uploadedInlineImages[] = $filename;
+        }
+    }
+
+    /**
+     * Immediately delete an inline image uploaded in the current session (never foreign or still-saved files).
+     */
+    public function removeInlineImage(string $filename, bool $notify = true): void
+    {
+        $this->authorizeFormAction();
+
+        if (preg_match(Article::INLINE_FILENAME_PATTERN, $filename) !== 1) {
+            return;
+        }
+
+        if (str_contains($this->content, $filename)) {
+            $escapedFilename = preg_quote($filename, '/');
+            $cleaned = (string) preg_replace(
+                '/!\[[^\]]*\]\(\/khabib\/article-media\/'.$escapedFilename.'\)\s*/',
+                '',
+                $this->content,
+            );
+            $this->content = trim((string) preg_replace('/\n{3,}/', "\n\n", $cleaned));
+        }
 
         if (! in_array($filename, $this->uploadedInlineImages, true)) {
-            $this->dispatch('swal-notify', icon: 'info', title: 'Gambar Dihapus dari Editor', text: 'Gambar lama akan dihapus dari server setelah perubahan disimpan.');
+            if ($notify) {
+                $this->dispatch('swal-notify', icon: 'info', title: 'Gambar Dihapus dari Editor', text: 'Gambar lama akan dihapus dari server setelah perubahan disimpan.');
+            }
 
             return;
         }
@@ -367,7 +292,9 @@ trait ManagesArticleForm
             static fn (string $item): bool => $item !== $filename,
         ));
 
-        $this->dispatch('swal-notify', icon: 'info', title: 'Gambar Dihapus', text: 'Gambar dihapus dari editor dan dari penyimpanan server.');
+        if ($notify) {
+            $this->dispatch('swal-notify', icon: 'info', title: 'Gambar Dihapus', text: 'Gambar dihapus dari editor dan dari penyimpanan server.');
+        }
     }
 
     /**
@@ -376,14 +303,6 @@ trait ManagesArticleForm
     public function featuredImagePreviewUrl(): ?string
     {
         return $this->safeTemporaryPreviewUrl($this->featuredImage);
-    }
-
-    /**
-     * Safely generate a temporary preview URL for the selected inline image upload.
-     */
-    public function inlineImagePreviewUrl(): ?string
-    {
-        return $this->safeTemporaryPreviewUrl($this->inlineImageFile);
     }
 
     /**
@@ -435,7 +354,6 @@ trait ManagesArticleForm
             'slugAvailable' => $slugAvailable,
             'imagePreviewUrl' => $effectiveCoverPreview,
             'hasExistingCover' => $existingCoverUrl !== null && ! $this->removeExistingCover,
-            'inlineImagePreviewUrl' => $this->inlineImagePreviewUrl(),
             'previewHtml' => $this->editorTab === 'preview' ? $this->previewHtml() : '',
             'readinessItems' => $readinessItems,
             'completedChecks' => $completedChecks,

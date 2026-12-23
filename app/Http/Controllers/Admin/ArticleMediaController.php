@@ -5,11 +5,15 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ArticleCoverRequest;
 use App\Http\Requests\Admin\ArticleMediaRequest;
+use App\Http\Requests\Admin\StoreArticleMediaRequest;
 use App\Models\Article;
 use App\Services\Article\ArticleContract;
 use App\Support\ErrorLogger;
 use DateTimeImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ArticleMediaController extends Controller
@@ -17,6 +21,32 @@ class ArticleMediaController extends Controller
     public function __construct(
         private readonly ArticleContract $articleService,
     ) {}
+
+    /**
+     * Upload and store a validated inline image from CKEditor 5 on private filesystem storage.
+     */
+    public function store(StoreArticleMediaRequest $request): JsonResponse
+    {
+        return ErrorLogger::run(
+            callback: function () use ($request): JsonResponse {
+                /** @var UploadedFile $file */
+                $file = $request->file('upload');
+                $stored = $this->articleService->storeInlineImage($file);
+
+                return response()->json([
+                    'url' => $stored['url'],
+                    'filename' => $stored['filename'],
+                ], 201);
+            },
+            onDomainError: static fn (InvalidArgumentException $exception): JsonResponse => response()->json([
+                'error' => ['message' => $exception->getMessage()],
+            ], 422),
+            onError: static fn (): JsonResponse => response()->json([
+                'error' => ['message' => 'Terjadi kesalahan sistem saat mengunggah gambar.'],
+            ], 500),
+            function: __METHOD__,
+        );
+    }
 
     /**
      * Stream a validated inline article image from private filesystem storage.

@@ -74,6 +74,11 @@ Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(f
                 ->name('articles.cover');
         });
 
+        Route::middleware('permission:articles.create|articles.edit')->group(function (): void {
+            Route::post('/article-media', [ArticleMediaController::class, 'store'])
+                ->name('articles.media.store');
+        });
+
         Route::middleware('permission:articles.view|articles.create|articles.edit|articles.publish')->group(function (): void {
             Route::get('/article-media/{filename}', [ArticleMediaController::class, 'show'])
                 ->where('filename', 'inline-[0-9a-f\-]+\.(png|jpg|jpeg|webp)')

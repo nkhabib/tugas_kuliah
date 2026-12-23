@@ -70,6 +70,8 @@ class Article extends Model
     public static function countWords(string $content): int
     {
         $plain = strip_tags($content);
+        $plain = (string) preg_replace('/^:::align-(?:left|center|right|justify)\s*$/m', ' ', $plain);
+        $plain = (string) preg_replace('/^:::\s*$/m', ' ', $plain);
         $plain = (string) preg_replace('/[#*_`~>\-\[\]\(\)!]+/', ' ', $plain);
         $words = preg_split('/\s+/u', trim($plain), -1, PREG_SPLIT_NO_EMPTY);
 
@@ -91,9 +93,68 @@ class Article extends Model
     }
 
     /**
-     * Render Markdown content to sanitized HTML, stripping raw HTML and unsafe link/image schemes.
+     * Render Markdown content to sanitized HTML, supporting safe :::align-(left|center|right|justify) blocks
+     * and stripping raw HTML and unsafe link/image schemes.
      */
     public static function renderSafeMarkdown(string $content): string
+    {
+        $trimmed = trim($content);
+
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $alignClasses = [
+            'left' => 'text-left',
+            'center' => 'text-center',
+            'right' => 'text-right',
+            'justify' => 'text-justify',
+        ];
+
+        $pattern = '/^:::align-(left|center|right|justify)[ \t]*\r?\n([\s\S]*?)\r?\n:::[ \t]*$/m';
+        $output = [];
+        $offset = 0;
+
+        if (preg_match_all($pattern, $trimmed, $matches, PREG_OFFSET_CAPTURE | PREG_SET_ORDER) > 0) {
+            foreach ($matches as $match) {
+                $fullStart = $match[0][1];
+                $fullLength = strlen($match[0][0]);
+
+                if ($fullStart > $offset) {
+                    $before = substr($trimmed, $offset, $fullStart - $offset);
+                    $renderedBefore = self::renderMarkdownFragment($before);
+                    if ($renderedBefore !== '') {
+                        $output[] = $renderedBefore;
+                    }
+                }
+
+                $align = strtolower($match[1][0]);
+                $inner = $match[2][0];
+                $renderedInner = trim(self::renderMarkdownFragment($inner));
+
+                if ($renderedInner !== '') {
+                    $class = $alignClasses[$align] ?? 'text-left';
+                    $output[] = sprintf('<div class="%s">%s</div>', $class, $renderedInner);
+                }
+
+                $offset = $fullStart + $fullLength;
+            }
+        }
+
+        if ($offset < strlen($trimmed)) {
+            $tail = self::renderMarkdownFragment(substr($trimmed, $offset));
+            if ($tail !== '') {
+                $output[] = $tail;
+            }
+        }
+
+        return implode("\n", $output);
+    }
+
+    /**
+     * Render a single Markdown fragment into sanitized HTML with strict image src validation.
+     */
+    private static function renderMarkdownFragment(string $content): string
     {
         $trimmed = trim($content);
 

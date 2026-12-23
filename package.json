@@ -17,6 +17,7 @@
         "@laravel/multiplex": "^0.4.1"
     },
     "dependencies": {
+        "ckeditor5": "^49.3.2",
         "sweetalert2": "^11.26.28"
     }
 }

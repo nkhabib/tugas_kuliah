@@ -151,9 +151,6 @@ class Create extends Component
             'isFeatured',
             'metaTitle',
             'metaDescription',
-            'showInlineImageModal',
-            'inlineImageFile',
-            'inlineImageAlt',
             'uploadedInlineImages',
         ]);
 

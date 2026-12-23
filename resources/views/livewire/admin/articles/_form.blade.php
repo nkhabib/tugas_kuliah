@@ -9,10 +9,11 @@
 
 <div
     class="flex flex-col gap-6"
-    x-data="window.articleEditor($wire)"
-    x-on:article-insert-markdown.window="insertImagePayload($event.detail)"
+    x-data="window.articleEditor($wire, {
+        uploadUrl: '{{ route('admin.articles.media.store') }}',
+        csrfToken: '{{ csrf_token() }}',
+    })"
     x-on:article-reset-editor.window="resetEditor()"
-    x-on:keydown.escape.window="if ($wire.showInlineImageModal) { $wire.closeInlineImageModal(); }"
 >
     {{-- Page header strip --}}
     <div class="ui-surface flex flex-col gap-4 rounded-xl border border-slate-300/80 dark:border-slate-800 bg-[#f5f7fb] dark:bg-slate-900 p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
@@ -134,7 +135,7 @@
     {{-- Main 2-column form --}}
     <form
         id="{{ $formId }}"
-        wire:submit="save"
+        x-on:submit.prevent="handleSaveSubmit()"
         novalidate
         class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
     >
@@ -292,49 +293,9 @@
                         </div>
 
                         <div class="rounded-lg border border-slate-300 dark:border-slate-700 bg-[#e9eef5] dark:bg-slate-950 overflow-hidden focus-within:ring-2 focus-within:ring-indigo-500">
-                            {{-- Formatting toolbar (shared by Visual & Markdown) --}}
-                            <div
-                                x-show="tab !== 'preview'"
-                                class="flex flex-wrap items-center gap-1 border-b border-slate-300/90 dark:border-slate-800 bg-slate-200/70 dark:bg-slate-900 px-2.5 py-1.5"
-                            >
-                                <button type="button" x-on:click="applyFormat('h2')" title="Subjudul (H2)" aria-label="Sisipkan subjudul H2" class="rounded px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-300/80 dark:hover:bg-slate-800 cursor-pointer">H2</button>
-                                <button type="button" x-on:click="applyFormat('h3')" title="Subbagian (H3)" aria-label="Sisipkan subbagian H3" class="rounded px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-300/80 dark:hover:bg-slate-800 cursor-pointer">H3</button>
-                                <span class="mx-1 h-4 w-px bg-slate-300 dark:bg-slate-700" aria-hidden="true"></span>
-                                <button type="button" x-on:click="applyFormat('bold')" title="Tebal" aria-label="Format tebal" class="rounded px-2 py-1 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-300/80 dark:hover:bg-slate-800 cursor-pointer">B</button>
-                                <button type="button" x-on:click="applyFormat('italic')" title="Miring" aria-label="Format miring" class="rounded px-2 py-1 text-xs italic font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-300/80 dark:hover:bg-slate-800 cursor-pointer">I</button>
-                                <span class="mx-1 h-4 w-px bg-slate-300 dark:bg-slate-700" aria-hidden="true"></span>
-                                <button type="button" x-on:click="applyFormat('ul')" title="Daftar poin" aria-label="Sisipkan daftar poin" class="rounded px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-300/80 dark:hover:bg-slate-800 cursor-pointer">• List</button>
-                                <button type="button" x-on:click="applyFormat('ol')" title="Daftar bernomor" aria-label="Sisipkan daftar bernomor" class="rounded px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-300/80 dark:hover:bg-slate-800 cursor-pointer">1. List</button>
-                                <button type="button" x-on:click="applyFormat('quote')" title="Kutipan" aria-label="Sisipkan kutipan" class="rounded px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-300/80 dark:hover:bg-slate-800 cursor-pointer">“ Kutipan</button>
-                                <button type="button" x-on:click="applyFormat('code')" title="Kode inline" aria-label="Sisipkan kode inline" class="rounded px-2 py-1 text-xs font-mono text-slate-700 dark:text-slate-200 hover:bg-slate-300/80 dark:hover:bg-slate-800 cursor-pointer">&lt;/&gt;</button>
-                                <button type="button" x-on:click="applyFormat('link')" title="Tautan" aria-label="Sisipkan tautan" class="rounded px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-300/80 dark:hover:bg-slate-800 cursor-pointer">Link</button>
-                                <button type="button" x-on:click="applyFormat('hr')" title="Garis pemisah" aria-label="Sisipkan garis pemisah" class="rounded px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-300/80 dark:hover:bg-slate-800 cursor-pointer">— Garis</button>
-                                <span class="mx-1 h-4 w-px bg-slate-300 dark:bg-slate-700" aria-hidden="true"></span>
-                                <button type="button" x-on:click="openInlineImagePicker()" title="Sisipkan gambar ke konten" aria-label="Sisipkan gambar ke konten" class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 cursor-pointer">
-                                    <x-admin.icon name="image" class="w-3.5 h-3.5" />
-                                    <span>Gambar</span>
-                                </button>
-                            </div>
-
-                            {{-- Visual mode (shows images live right inside the editor) --}}
-                            <div x-show="tab === 'visual'" class="relative" wire:ignore>
-                                <div
-                                    x-show="isEmpty"
-                                    class="pointer-events-none absolute top-3 left-4 right-4 text-sm text-slate-400 dark:text-slate-500"
-                                >
-                                    Tulis isi artikel di sini... Klik tombol Gambar pada toolbar untuk menyisipkan foto langsung di dalam artikel.
-                                </div>
-                                <div
-                                    x-ref="visualEditor"
-                                    contenteditable="true"
-                                    role="textbox"
-                                    aria-multiline="true"
-                                    aria-label="Editor visual isi artikel"
-                                    x-on:input="handleVisualInput()"
-                                    x-on:blur="flushVisualSync()"
-                                    x-on:paste="handleVisualPaste($event)"
-                                    class="article-visual-editor min-h-[24rem] px-4 py-3 text-sm leading-relaxed ui-text-main text-slate-900 dark:text-slate-100"
-                                ></div>
+                            {{-- CKEditor 5 WYSIWYG mode (Markdown output + secure filesystem image upload) --}}
+                            <div x-show="tab === 'visual'" class="article-ckeditor" wire:ignore>
+                                <div x-ref="ckeditorHost"></div>
                             </div>
 
                             {{-- Raw Markdown mode --}}
@@ -345,7 +306,7 @@
                                     x-ref="contentEditor"
                                     rows="16"
                                     required
-                                    wire:model.live.debounce.350ms="content"
+                                    wire:model="content"
                                     placeholder="Tulis isi artikel di sini... Mendukung format Markdown ringan seperti ## Subjudul, **tebal**, *miring*, daftar poin, kutipan, tautan, dan gambar."
                                     class="ui-input block w-full resize-y bg-transparent px-4 py-3 text-sm font-mono leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
                                 ></textarea>
@@ -366,11 +327,9 @@
 
                             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300/90 dark:border-slate-800 bg-slate-200/50 dark:bg-slate-900/70 px-3.5 py-2 text-xs ui-muted text-slate-600 dark:text-slate-400">
                                 <span>
-                                    @if (count($uploadedInlineImages) > 0)
-                                        {{ count($uploadedInlineImages) }} gambar tersimpan di storage server (bukan database). Gunakan <strong>Hapus Gambar</strong> atau otomatis dibersihkan saat disimpan.
-                                    @else
-                                        Gambar disimpan di storage server (bukan database). Paste otomatis disaring sebagai teks polos.
-                                    @endif
+                                    <span x-show="isUploadingImages" x-cloak class="font-medium text-indigo-600 dark:text-indigo-400">
+                                        Mengunggah gambar yang dipakai...
+                                    </span>
                                 </span>
                                 <span class="font-medium text-slate-700 dark:text-slate-300">
                                     {{ number_format($wordCount) }} kata • {{ number_format(mb_strlen($content)) }} karakter • ~{{ $readingTime }} mnt baca
@@ -782,86 +741,4 @@
             </x-card>
         </div>
     </form>
-
-    {{-- Modal: Insert Safe Inline Content Image --}}
-    @if ($showInlineImageModal)
-        <x-modal
-            id="inline-image-modal"
-            title="Sisipkan Gambar ke Konten"
-            subtitle="Gambar disimpan sebagai berkas di storage server (bukan di database) dan divalidasi ketat."
-            maxWidth="max-w-lg"
-            closeAction="closeInlineImageModal"
-        >
-            <div class="flex flex-col gap-4">
-                <div class="relative aspect-video w-full overflow-hidden rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-600 bg-[#e9eef5] dark:bg-slate-900 flex items-center justify-center">
-                    @if ($inlineImagePreviewUrl)
-                        <img
-                            src="{{ $inlineImagePreviewUrl }}"
-                            alt="{{ $inlineImageAlt ?: 'Pratinjau gambar konten' }}"
-                            class="h-full w-full object-contain"
-                        >
-                    @else
-                        <div class="flex flex-col items-center gap-1.5 px-4 text-center ui-muted text-slate-500 dark:text-slate-400">
-                            <x-admin.icon name="image" class="w-8 h-8 opacity-70" />
-                            <p class="text-xs font-medium">PNG, JPG, JPEG, atau WEBP (maks 2 MB)</p>
-                            <p class="text-[11px]">SVG ditolak demi keamanan dari skrip berbahaya.</p>
-                        </div>
-                    @endif
-
-                    <div
-                        wire:loading
-                        wire:target="inlineImageFile"
-                        class="absolute inset-0 flex items-center justify-center bg-slate-950/60 text-xs font-medium text-slate-50"
-                    >
-                        Memproses berkas...
-                    </div>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-2">
-                    <label
-                        for="article-inline-image-file"
-                        class="ui-btn-secondary inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-200/80 dark:bg-slate-700 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-300/70 dark:hover:bg-slate-600 transition cursor-pointer"
-                    >
-                        <x-admin.icon name="upload" class="w-4 h-4" />
-                        <span>{{ $inlineImageFile ? 'Ganti Gambar' : 'Pilih Gambar' }}</span>
-                        <input
-                            id="article-inline-image-file"
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            wire:model="inlineImageFile"
-                            class="sr-only"
-                        >
-                    </label>
-                    <span class="text-[11px] ui-muted text-slate-500 dark:text-slate-400">
-                        Hanya tautan referensi aman yang masuk ke teks artikel.
-                    </span>
-                </div>
-
-                @error('inlineImageFile')
-                    <p class="ui-error-text text-xs text-red-600 dark:text-red-400" role="alert">{{ $message }}</p>
-                @enderror
-
-                <x-input
-                    id="article-inline-image-alt"
-                    name="inlineImageAlt"
-                    type="text"
-                    maxlength="160"
-                    label="Teks Alternatif (Alt Text)"
-                    wire:model="inlineImageAlt"
-                    placeholder="Contoh: Suasana seminar teknologi di aula utama"
-                    hint="Membantu aksesibilitas pembaca dan SEO gambar."
-                />
-            </div>
-
-            <x-slot:footer>
-                <x-button type="button" variant="secondary" wire:click="closeInlineImageModal">
-                    Batal
-                </x-button>
-                <x-button type="button" variant="primary" wire:click="insertInlineImage" loadingTarget="insertInlineImage">
-                    <x-admin.icon name="upload" class="w-4 h-4" />
-                    Unggah &amp; Sisipkan
-                </x-button>
-            </x-slot:footer>
-        </x-modal>
-    @endif
 </div>
