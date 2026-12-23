@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Enums\UserPermission;
+use App\Models\Article;
 use App\Models\Category;
 use App\Models\SiteSetting;
 use App\Models\User;
@@ -175,6 +176,13 @@ class ActivityLogs extends Component
             'deleted' => 'Dihapus',
             'permissions_synced' => 'Sinkronisasi Izin',
             'access_updated' => 'Ubah Hak Akses',
+            'categories_assigned' => 'Pilih Kategori',
+            'published' => 'Diterbitkan',
+            'unpublished' => 'Batal Terbit',
+            'publish_requested' => 'Ajukan Publish',
+            'publish_request_cancelled' => 'Batal Ajukan Publish',
+            'restored' => 'Dipulihkan',
+            'force_deleted' => 'Hapus Permanen',
             null, '' => 'Aktivitas',
             default => Str::headline($event),
         };
@@ -210,6 +218,10 @@ class ActivityLogs extends Component
 
         if ($activity->subject instanceof Category) {
             return "Kategori: {$activity->subject->name}";
+        }
+
+        if ($activity->subject instanceof Article) {
+            return "Artikel: {$activity->subject->title}";
         }
 
         if ($activity->subject instanceof SiteSetting) {

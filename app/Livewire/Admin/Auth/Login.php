@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Auth;
 
+use App\Livewire\Concerns\HandlesActionErrors;
 use App\Rules\PasswordResetLimit;
 use App\Services\Auth\AuthContract;
 use App\Services\Recaptcha\RecaptchaContract;
@@ -18,6 +19,8 @@ use Livewire\Component;
 #[Title('Login Admin')]
 class Login extends Component
 {
+    use HandlesActionErrors;
+
     public string $mode = 'login';
 
     public string $email = '';
@@ -110,25 +113,35 @@ class Login extends Component
             return;
         }
 
-        $authenticated = $this->authService->login(
-            credentials: [
-                'email' => $validated['email'],
-                'password' => $validated['password'],
-            ],
-            remember: (bool) $validated['remember'],
+        $this->executeSafely(
+            function () use ($validated, $throttleKey): void {
+                $authenticated = $this->authService->login(
+                    credentials: [
+                        'email' => $validated['email'],
+                        'password' => $validated['password'],
+                    ],
+                    remember: (bool) $validated['remember'],
+                );
+
+                if (! $authenticated) {
+                    RateLimiter::hit($throttleKey, 60);
+                    $this->dispatch('recaptcha-reset');
+                    $this->addError('email', 'Email atau password tidak valid, atau akun Anda tidak memiliki akses admin.');
+
+                    return;
+                }
+
+                RateLimiter::clear($throttleKey);
+
+                $this->redirectRoute('admin.dashboard', navigate: false);
+            },
+            fallbackMessage: 'Terjadi kesalahan sistem saat login. Silakan coba lagi.',
+            onError: function (string $message): void {
+                $this->dispatch('recaptcha-reset');
+                $this->errorMessage = $message;
+            },
+            source: __METHOD__,
         );
-
-        if (! $authenticated) {
-            RateLimiter::hit($throttleKey, 60);
-            $this->dispatch('recaptcha-reset');
-            $this->addError('email', 'Email atau password tidak valid, atau akun Anda tidak memiliki akses admin.');
-
-            return;
-        }
-
-        RateLimiter::clear($throttleKey);
-
-        $this->redirectRoute('admin.dashboard', navigate: false);
     }
 
     /**
@@ -179,20 +192,30 @@ class Login extends Component
             return;
         }
 
-        $sent = $this->authService->forgotPassword($validated['email']);
-        $this->dispatch('recaptcha-reset');
+        $this->executeSafely(
+            function () use ($validated, $isResend): void {
+                $sent = $this->authService->forgotPassword($validated['email']);
+                $this->dispatch('recaptcha-reset');
 
-        if (! $sent) {
-            $this->addError('email', 'Tautan reset password gagal dikirim atau akun tidak memiliki akses admin. Silakan coba lagi.');
+                if (! $sent) {
+                    $this->addError('email', 'Tautan reset password gagal dikirim atau akun tidak memiliki akses admin. Silakan coba lagi.');
 
-            return;
-        }
+                    return;
+                }
 
-        $this->resendAvailableAt = PasswordResetLimiter::cooldownUntil($validated['email']);
-        $this->mode = 'forgot_sent';
-        $this->statusMessage = $isResend
-            ? "Tautan reset password baru telah dikirim ulang ke {$validated['email']}."
-            : "Tautan reset password telah dikirim ke {$validated['email']}.";
+                $this->resendAvailableAt = PasswordResetLimiter::cooldownUntil($validated['email']);
+                $this->mode = 'forgot_sent';
+                $this->statusMessage = $isResend
+                    ? "Tautan reset password baru telah dikirim ulang ke {$validated['email']}."
+                    : "Tautan reset password telah dikirim ke {$validated['email']}.";
+            },
+            fallbackMessage: 'Terjadi kesalahan sistem saat mengirim tautan reset password. Silakan coba lagi.',
+            onError: function (string $message): void {
+                $this->dispatch('recaptcha-reset');
+                $this->errorMessage = $message;
+            },
+            source: __METHOD__,
+        );
     }
 
     private function verifyRecaptcha(?string $token): bool

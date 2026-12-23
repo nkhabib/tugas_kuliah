@@ -137,7 +137,7 @@ class ActivityLogTest extends TestCase
         $profileService->updatePassword($superAdmin, 'NewSecurePass123');
 
         $roleService = app(RolePermissionContract::class);
-        $role = $roleService->createRole('editor');
+        $role = $roleService->createRole('reviewer');
         $roleService->syncRolePermissions($role, [UserPermission::ViewArticles->value]);
         $roleService->updateUserAccess($superAdmin, $target, UserRole::Admin->value, [UserPermission::ViewActivityLogs->value]);
         $roleService->deleteRole($role);

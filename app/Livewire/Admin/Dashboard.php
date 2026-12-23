@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Livewire\Concerns\HandlesActionErrors;
 use App\Services\Auth\AuthContract;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -13,6 +14,8 @@ use Livewire\Component;
 #[Title('Dashboard Admin')]
 class Dashboard extends Component
 {
+    use HandlesActionErrors;
+
     private AuthContract $authService;
 
     /**
@@ -28,9 +31,14 @@ class Dashboard extends Component
      */
     public function logout(): void
     {
-        $this->authService->logout();
-
-        $this->redirectRoute('admin.login', navigate: false);
+        $this->executeSafely(
+            function (): void {
+                $this->authService->logout();
+                $this->redirectRoute('admin.login', navigate: false);
+            },
+            fallbackMessage: 'Terjadi kesalahan sistem saat keluar dari sesi. Silakan coba lagi.',
+            source: __METHOD__,
+        );
     }
 
     public function render(): View

@@ -133,7 +133,7 @@ class AdminPanelTest extends TestCase
         $this->actingAs($noRoleUser)->get(route('admin.roles.index'))->assertForbidden();
         $this->actingAs($noRoleUser)->post(route('admin.logout'))->assertForbidden();
 
-        $customRole = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+        $customRole = Role::create(['name' => 'reviewer', 'guard_name' => 'web']);
         $editor = User::factory()->create();
         $editor->assignRole($customRole);
 

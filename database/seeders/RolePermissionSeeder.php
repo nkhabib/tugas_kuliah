@@ -29,9 +29,11 @@ class RolePermissionSeeder extends Seeder
             UserRole::SuperAdmin->value => UserPermission::values(),
             UserRole::Admin->value => [
                 UserPermission::ViewArticles->value,
+                UserPermission::ViewAllArticles->value,
                 UserPermission::CreateArticles->value,
                 UserPermission::EditArticles->value,
                 UserPermission::DeleteArticles->value,
+                UserPermission::RequestPublishArticles->value,
                 UserPermission::PublishArticles->value,
                 UserPermission::ViewCategories->value,
                 UserPermission::CreateCategories->value,
@@ -45,11 +47,19 @@ class RolePermissionSeeder extends Seeder
                 UserPermission::ViewSettings->value,
                 UserPermission::EditSettings->value,
             ],
+            UserRole::Editor->value => [
+                UserPermission::ViewArticles->value,
+                UserPermission::ViewAllArticles->value,
+                UserPermission::EditArticles->value,
+                UserPermission::RequestPublishArticles->value,
+                UserPermission::ViewCategories->value,
+            ],
             UserRole::Creator->value => [
                 UserPermission::ViewArticles->value,
                 UserPermission::CreateArticles->value,
                 UserPermission::EditArticles->value,
                 UserPermission::DeleteArticles->value,
+                UserPermission::RequestPublishArticles->value,
                 UserPermission::ViewCategories->value,
             ],
         ];

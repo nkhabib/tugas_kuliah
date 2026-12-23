@@ -6,6 +6,7 @@ enum UserRole: string
 {
     case SuperAdmin = 'super_admin';
     case Admin = 'admin';
+    case Editor = 'editor';
     case Creator = 'creator';
 
     /**
@@ -16,6 +17,7 @@ enum UserRole: string
         return match ($this) {
             self::SuperAdmin => 'Super Admin',
             self::Admin => 'Admin',
+            self::Editor => 'Editor',
             self::Creator => 'Creator',
         };
     }

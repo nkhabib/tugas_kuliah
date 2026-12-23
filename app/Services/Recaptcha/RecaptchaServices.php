@@ -3,6 +3,7 @@
 namespace App\Services\Recaptcha;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class RecaptchaServices implements RecaptchaContract
@@ -53,11 +54,20 @@ class RecaptchaServices implements RecaptchaContract
                 ->connectTimeout(3)
                 ->timeout(5)
                 ->post((string) config('services.recaptcha.verify_url'), $payload);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            Log::warning('reCAPTCHA verification request failed.', [
+                'error' => $exception->getMessage(),
+                'has_remote_ip' => $remoteIp !== null && $remoteIp !== '',
+            ]);
+
             return false;
         }
 
         if (! $response->successful()) {
+            Log::warning('reCAPTCHA verification endpoint returned non-success status.', [
+                'status' => $response->status(),
+            ]);
+
             return false;
         }
 

@@ -32,6 +32,11 @@ class DatabaseSeeder extends Seeder
                 'role' => UserRole::Admin,
             ],
             [
+                'name' => 'Editor',
+                'email' => 'editor@example.com',
+                'role' => UserRole::Editor,
+            ],
+            [
                 'name' => 'Creator',
                 'email' => 'creator@example.com',
                 'role' => UserRole::Creator,

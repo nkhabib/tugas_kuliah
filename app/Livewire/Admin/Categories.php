@@ -3,12 +3,12 @@
 namespace App\Livewire\Admin;
 
 use App\Enums\UserPermission;
+use App\Livewire\Concerns\HandlesActionErrors;
 use App\Services\Category\CategoryContract;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -19,7 +19,7 @@ use Livewire\WithPagination;
 #[Title('Kategori Artikel')]
 class Categories extends Component
 {
-    use WithPagination;
+    use HandlesActionErrors, WithPagination;
 
     private const SORTABLE_COLUMNS = ['name', 'slug', 'is_active', 'created_at'];
 
@@ -202,31 +202,33 @@ class Categories extends Component
             $this->formMessages(),
         );
 
-        try {
-            if ($isEditing) {
-                $category = $this->categoryService->findById($this->editingCategoryId);
+        $this->executeSafely(
+            function () use ($isEditing, $validated): void {
+                if ($isEditing) {
+                    $category = $this->categoryService->findById($this->editingCategoryId);
 
-                if ($category === null) {
+                    if ($category === null) {
+                        $this->closeModal();
+                        $this->notifyError('Kategori tidak ditemukan.');
+
+                        return;
+                    }
+
+                    $updated = $this->categoryService->update($category, $validated);
                     $this->closeModal();
-                    $this->notifyError('Kategori tidak ditemukan.');
+                    $this->notifySuccess("Kategori '{$updated->name}' berhasil diperbarui.");
 
                     return;
                 }
 
-                $updated = $this->categoryService->update($category, $validated);
+                $created = $this->categoryService->create($validated);
                 $this->closeModal();
-                $this->notifySuccess("Kategori '{$updated->name}' berhasil diperbarui.");
-
-                return;
-            }
-
-            $created = $this->categoryService->create($validated);
-            $this->closeModal();
-            $this->resetPage();
-            $this->notifySuccess("Kategori '{$created->name}' berhasil ditambahkan.");
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage());
-        }
+                $this->resetPage();
+                $this->notifySuccess("Kategori '{$created->name}' berhasil ditambahkan.");
+            },
+            onError: fn (string $message, string $title) => $this->notifyError($message, $title),
+            source: __METHOD__,
+        );
     }
 
     /**
@@ -245,10 +247,16 @@ class Categories extends Component
             return;
         }
 
-        $updated = $this->categoryService->toggleStatus($category);
-        $label = $updated->is_active ? 'diaktifkan' : 'dinonaktifkan';
+        $this->executeSafely(
+            function () use ($category): void {
+                $updated = $this->categoryService->toggleStatus($category);
+                $label = $updated->is_active ? 'diaktifkan' : 'dinonaktifkan';
 
-        $this->notifySuccess("Kategori '{$updated->name}' berhasil {$label}.");
+                $this->notifySuccess("Kategori '{$updated->name}' berhasil {$label}.");
+            },
+            onError: fn (string $message, string $title) => $this->notifyError($message, $title),
+            source: __METHOD__,
+        );
     }
 
     /**
@@ -267,13 +275,16 @@ class Categories extends Component
             return;
         }
 
-        try {
-            $deletedName = $category->name;
-            $this->categoryService->delete($category);
-            $this->notifySuccess("Kategori '{$deletedName}' berhasil dihapus.");
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage(), 'Gagal Menghapus');
-        }
+        $this->executeSafely(
+            function () use ($category): void {
+                $deletedName = $category->name;
+                $this->categoryService->delete($category);
+                $this->notifySuccess("Kategori '{$deletedName}' berhasil dihapus.");
+            },
+            errorTitle: 'Gagal Menghapus',
+            onError: fn (string $message, string $title) => $this->notifyError($message, $title),
+            source: __METHOD__,
+        );
     }
 
     /**

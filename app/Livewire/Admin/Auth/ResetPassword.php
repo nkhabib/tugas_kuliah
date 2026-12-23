@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Auth;
 
+use App\Livewire\Concerns\HandlesActionErrors;
 use App\Services\Auth\AuthContract;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\Rules\Password;
@@ -13,6 +14,8 @@ use Livewire\Component;
 #[Title('Reset Password Admin')]
 class ResetPassword extends Component
 {
+    use HandlesActionErrors;
+
     public string $token = '';
 
     public string $email = '';
@@ -56,17 +59,24 @@ class ResetPassword extends Component
             'password.confirmed' => 'Konfirmasi password tidak cocok.',
         ]);
 
-        $reset = $this->authService->resetPassword($validated);
+        $this->executeSafely(
+            function () use ($validated): void {
+                $reset = $this->authService->resetPassword($validated);
 
-        if (! $reset) {
-            $this->addError('email', 'Token reset password tidak valid atau sudah kedaluwarsa.');
+                if (! $reset) {
+                    $this->addError('email', 'Token reset password tidak valid atau sudah kedaluwarsa.');
 
-            return;
-        }
+                    return;
+                }
 
-        session()->flash('status', 'Password berhasil diperbarui. Silakan masuk dengan password baru Anda.');
+                session()->flash('status', 'Password berhasil diperbarui. Silakan masuk dengan password baru Anda.');
 
-        $this->redirectRoute('admin.login', navigate: false);
+                $this->redirectRoute('admin.login', navigate: false);
+            },
+            fallbackMessage: 'Terjadi kesalahan sistem saat mereset password. Silakan coba lagi.',
+            onError: fn (string $message) => $this->addError('email', $message),
+            source: __METHOD__,
+        );
     }
 
     public function render(): View

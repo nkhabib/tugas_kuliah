@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Enums\UserPermission;
 use App\Enums\UserRole;
+use App\Livewire\Concerns\HandlesActionErrors;
 use App\Models\User;
 use App\Services\User\UserContract;
 use Illuminate\Contracts\View\View;
@@ -11,7 +12,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
-use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -22,7 +22,7 @@ use Livewire\WithPagination;
 #[Title('Manajemen User')]
 class Users extends Component
 {
-    use WithPagination;
+    use HandlesActionErrors, WithPagination;
 
     private const SORTABLE_COLUMNS = ['name', 'role', 'status', 'created_at'];
 
@@ -202,31 +202,33 @@ class Users extends Component
             $this->formMessages(),
         );
 
-        try {
-            if ($isEditing) {
-                $target = $this->userService->findById($this->editingUserId);
+        $this->executeSafely(
+            function () use ($actor, $isEditing, $validated): void {
+                if ($isEditing) {
+                    $target = $this->userService->findById($this->editingUserId);
 
-                if ($target === null) {
+                    if ($target === null) {
+                        $this->closeModal();
+                        $this->notifyError('User tidak ditemukan.');
+
+                        return;
+                    }
+
+                    $updated = $this->userService->update($actor, $target, $validated);
                     $this->closeModal();
-                    $this->notifyError('User tidak ditemukan.');
+                    $this->notifySuccess("Data user '{$updated->name}' berhasil diperbarui.");
 
                     return;
                 }
 
-                $updated = $this->userService->update($actor, $target, $validated);
+                $created = $this->userService->create($actor, $validated);
                 $this->closeModal();
-                $this->notifySuccess("Data user '{$updated->name}' berhasil diperbarui.");
-
-                return;
-            }
-
-            $created = $this->userService->create($actor, $validated);
-            $this->closeModal();
-            $this->resetPage();
-            $this->notifySuccess("User '{$created->name}' berhasil ditambahkan.");
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage());
-        }
+                $this->resetPage();
+                $this->notifySuccess("User '{$created->name}' berhasil ditambahkan.");
+            },
+            onError: fn (string $message, string $title) => $this->notifyError($message, $title),
+            source: __METHOD__,
+        );
     }
 
     /**
@@ -251,13 +253,16 @@ class Users extends Component
             return;
         }
 
-        try {
-            $deletedName = $target->name;
-            $this->userService->delete($actor, $target);
-            $this->notifySuccess("User '{$deletedName}' berhasil dihapus.");
-        } catch (InvalidArgumentException $exception) {
-            $this->notifyError($exception->getMessage(), 'Gagal Menghapus');
-        }
+        $this->executeSafely(
+            function () use ($actor, $target): void {
+                $deletedName = $target->name;
+                $this->userService->delete($actor, $target);
+                $this->notifySuccess("User '{$deletedName}' berhasil dihapus.");
+            },
+            errorTitle: 'Gagal Menghapus',
+            onError: fn (string $message, string $title) => $this->notifyError($message, $title),
+            source: __METHOD__,
+        );
     }
 
     /**

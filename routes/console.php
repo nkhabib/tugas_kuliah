@@ -21,3 +21,7 @@ Schedule::command('auth:clear-resets')
 Schedule::command('activitylog:clean --force')
     ->daily()
     ->withoutOverlapping(10);
+
+Schedule::command('logs:clean --days=30 --truncate-single')
+    ->monthlyOn(1, '02:00')
+    ->withoutOverlapping(10);
