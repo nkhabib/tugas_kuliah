@@ -177,6 +177,12 @@ class ActivityLogs extends Component
             'permissions_synced' => 'Sinkronisasi Izin',
             'access_updated' => 'Ubah Hak Akses',
             'categories_assigned' => 'Pilih Kategori',
+            'published' => 'Diterbitkan',
+            'unpublished' => 'Batal Terbit',
+            'publish_requested' => 'Ajukan Publish',
+            'publish_request_cancelled' => 'Batal Ajukan Publish',
+            'restored' => 'Dipulihkan',
+            'force_deleted' => 'Hapus Permanen',
             null, '' => 'Aktivitas',
             default => Str::headline($event),
         };

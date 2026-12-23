@@ -3,12 +3,17 @@
 namespace App\Services\Article;
 
 use App\Enums\ArticleStatus;
+use App\Enums\UserPermission;
+use App\Enums\UserRole;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\User;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -38,6 +43,139 @@ class ArticleServices implements ArticleContract
     /**
      * {@inheritDoc}
      */
+    public function paginateForActor(User $actor, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        $trash = Str::lower(trim((string) ($filters['trash'] ?? '')));
+
+        $query = $trash === 'only'
+            ? Article::onlyTrashed()
+            : Article::query();
+
+        $query->with([
+            'author:id,name,email',
+            'categories:id,name,slug',
+        ]);
+
+        $this->scopeVisibleTo($query, $actor);
+
+        $search = trim((string) ($filters['search'] ?? ''));
+
+        if ($search !== '') {
+            $pattern = '%'.addcslashes($search, '%_\\').'%';
+
+            $query->where(function (Builder $subQuery) use ($pattern): void {
+                $subQuery
+                    ->where('title', 'like', $pattern)
+                    ->orWhere('slug', 'like', $pattern)
+                    ->orWhere('excerpt', 'like', $pattern)
+                    ->orWhereHas('author', function (Builder $authorQuery) use ($pattern): void {
+                        $authorQuery->where('name', 'like', $pattern);
+                    });
+            });
+        }
+
+        $status = Str::lower(trim((string) ($filters['status'] ?? '')));
+
+        if (in_array($status, ArticleStatus::values(), true)) {
+            $query->where('status', $status);
+        }
+
+        $categoryId = (int) ($filters['category_id'] ?? 0);
+
+        if ($categoryId > 0) {
+            $query->whereHas('categories', function (Builder $categoryQuery) use ($categoryId): void {
+                $categoryQuery->where('categories.id', $categoryId);
+            });
+        }
+
+        // Only actors with articles.view_all may filter by another author.
+        if (Gate::forUser($actor)->allows('viewAll', Article::class)) {
+            $authorId = (int) ($filters['author_id'] ?? 0);
+
+            if ($authorId > 0) {
+                $query->where('author_id', $authorId);
+            }
+        }
+
+        $featured = trim((string) ($filters['featured'] ?? ''));
+
+        match ($featured) {
+            '1' => $query->where('is_featured', true),
+            '0' => $query->where('is_featured', false),
+            default => null,
+        };
+
+        $this->applySorting(
+            $query,
+            (string) ($filters['sort_by'] ?? ''),
+            (string) ($filters['sort_dir'] ?? ''),
+        );
+
+        return $query->paginate($perPage);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function getOverviewStatsForActor(User $actor): array
+    {
+        $base = $this->scopeVisibleTo(Article::query(), $actor);
+        $trashed = $this->scopeVisibleTo(Article::onlyTrashed(), $actor);
+
+        return [
+            'total_count' => (clone $base)->count(),
+            'draft_count' => (clone $base)->where('status', ArticleStatus::Draft->value)->count(),
+            'published_count' => (clone $base)->where('status', ArticleStatus::Published->value)->count(),
+            'featured_count' => (clone $base)->where('is_featured', true)->count(),
+            'trashed_count' => $trashed->count(),
+        ];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function listAuthorsForFilter(User $actor): Collection
+    {
+        if (! Gate::forUser($actor)->allows('viewAll', Article::class)) {
+            return new Collection;
+        }
+
+        return User::query()
+            ->where(function (Builder $query): void {
+                $query
+                    ->whereHas('articles', static fn (Builder $articleQuery) => $articleQuery->withTrashed())
+                    ->orWhereHas('roles', static fn (Builder $roleQuery) => $roleQuery
+                        ->where('guard_name', 'web')
+                        ->where(static function (Builder $inner): void {
+                            $inner
+                                ->where('name', UserRole::SuperAdmin->value)
+                                ->orWhereHas('permissions', static fn (Builder $permQuery) => $permQuery
+                                    ->where('name', UserPermission::CreateArticles->value));
+                        }))
+                    ->orWhereHas('permissions', static fn (Builder $permQuery) => $permQuery
+                        ->where('guard_name', 'web')
+                        ->where('name', UserPermission::CreateArticles->value));
+            })
+            ->orderBy('name')
+            ->get(['id', 'name']);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function findByIdWithRelations(int $id): ?Article
+    {
+        return Article::withTrashed()
+            ->with([
+                'author:id,name,email',
+                'categories:id,name,slug',
+            ])
+            ->find($id);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function getActiveCategories(): Collection
     {
         return Category::query()
@@ -49,7 +187,7 @@ class ArticleServices implements ArticleContract
     /**
      * {@inheritDoc}
      */
-    public function isSlugAvailable(string $slug): bool
+    public function isSlugAvailable(string $slug, ?int $ignoreId = null): bool
     {
         $normalized = Str::slug($slug);
 
@@ -59,6 +197,7 @@ class ArticleServices implements ArticleContract
 
         return ! Article::withTrashed()
             ->where('slug', $normalized)
+            ->when($ignoreId !== null, static fn (Builder $query) => $query->where('id', '!=', $ignoreId))
             ->exists();
     }
 
@@ -80,39 +219,29 @@ class ArticleServices implements ArticleContract
      */
     public function resolveInlineImage(string $filename): ?array
     {
-        if (preg_match(Article::INLINE_FILENAME_PATTERN, $filename) !== 1) {
+        return $this->resolveStoredImage(
+            Article::INLINE_IMAGE_DIRECTORY,
+            $filename,
+            Article::INLINE_FILENAME_PATTERN,
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function resolveCoverImage(Article $article): ?array
+    {
+        $storedPath = trim((string) ($article->featured_image_path ?? ''));
+
+        if ($storedPath === '' || ! str_starts_with($storedPath, Article::STORAGE_DIRECTORY.'/')) {
             return null;
         }
 
-        $relativePath = Article::INLINE_IMAGE_DIRECTORY.'/'.$filename;
-        $disk = Storage::disk(Article::STORAGE_DISK);
-
-        if (! $disk->exists($relativePath)) {
-            return null;
-        }
-
-        $baseDir = realpath($disk->path(Article::INLINE_IMAGE_DIRECTORY));
-        $fullPath = realpath($disk->path($relativePath));
-
-        if ($baseDir === false || $fullPath === false || ! str_starts_with($fullPath, $baseDir.DIRECTORY_SEPARATOR)) {
-            return null;
-        }
-
-        $extension = Str::lower(pathinfo($filename, PATHINFO_EXTENSION));
-        $mime = self::EXTENSION_TO_MIME[$extension] ?? null;
-
-        if ($mime === null) {
-            return null;
-        }
-
-        $lastModified = (int) $disk->lastModified($relativePath);
-
-        return [
-            'path' => $fullPath,
-            'mime' => $mime,
-            'last_modified' => $lastModified,
-            'etag' => sha1($relativePath.'|'.$lastModified),
-        ];
+        return $this->resolveStoredImage(
+            Article::STORAGE_DIRECTORY,
+            basename($storedPath),
+            Article::COVER_FILENAME_PATTERN,
+        );
     }
 
     /**
@@ -192,6 +321,550 @@ class ArticleServices implements ArticleContract
     }
 
     /**
+     * {@inheritDoc}
+     */
+    public function update(User $actor, Article $article, array $data, ?UploadedFile $featuredImage = null, bool $removeCoverImage = false): Article
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat diedit. Pulihkan terlebih dahulu.');
+        }
+
+        $attributes = $this->normalizeAttributes($data);
+        $this->ensureUniqueSlug($attributes['slug'], $article->id);
+
+        $categories = $this->resolveActiveCategories($data['category_ids'] ?? []);
+        $oldCoverPath = $article->featured_image_path;
+        $newCoverPath = null;
+        $coverToDeleteAfterCommit = null;
+
+        try {
+            if ($featuredImage instanceof UploadedFile) {
+                $newCoverPath = $this->storeFeaturedImage($featuredImage);
+                $attributes['featured_image_path'] = $newCoverPath;
+                $coverToDeleteAfterCommit = $oldCoverPath;
+            } elseif ($removeCoverImage) {
+                $attributes['featured_image_path'] = null;
+                $coverToDeleteAfterCommit = $oldCoverPath;
+            }
+
+            $updated = DB::transaction(function () use ($actor, $article, $attributes, $categories): Article {
+                $oldCategoryNames = $article->categories()->orderBy('name')->pluck('name')->values()->all();
+
+                $article->fill($attributes);
+                $article->save();
+
+                $newCategoryIds = $categories->pluck('id')->all();
+                $newCategoryNames = $categories->pluck('name')->values()->all();
+                $article->categories()->sync($newCategoryIds);
+
+                if ($oldCategoryNames !== $newCategoryNames) {
+                    activity('articles')
+                        ->performedOn($article)
+                        ->causedBy($actor)
+                        ->event('categories_assigned')
+                        ->withChanges([
+                            'old' => ['categories' => $oldCategoryNames],
+                            'attributes' => ['categories' => $newCategoryNames],
+                        ])
+                        ->log("Updated categories for article '{$article->title}'.");
+                }
+
+                return $article->refresh()->load(['author', 'categories']);
+            });
+
+            if (is_string($coverToDeleteAfterCommit) && $coverToDeleteAfterCommit !== '' && $coverToDeleteAfterCommit !== $updated->featured_image_path) {
+                Storage::disk(Article::STORAGE_DISK)->delete($coverToDeleteAfterCommit);
+            }
+
+            return $updated;
+        } catch (Throwable $exception) {
+            if ($newCoverPath !== null) {
+                Storage::disk(Article::STORAGE_DISK)->delete($newCoverPath);
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function publish(User $actor, Article $article): Article
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat diterbitkan. Pulihkan terlebih dahulu.');
+        }
+
+        if ($article->status === ArticleStatus::Published) {
+            throw new InvalidArgumentException('Artikel ini sudah berstatus terbit.');
+        }
+
+        return $this->applyStatusTransition(
+            actor: $actor,
+            article: $article,
+            targetStatus: ArticleStatus::Published,
+            publishedAt: now(),
+            event: 'published',
+            description: "Published article '{$article->title}'.",
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function unpublish(User $actor, Article $article): Article
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat dibatalkan terbitnya.');
+        }
+
+        if ($article->status !== ArticleStatus::Published) {
+            throw new InvalidArgumentException('Hanya artikel berstatus Terbit yang dapat di-unpublish.');
+        }
+
+        return $this->applyStatusTransition(
+            actor: $actor,
+            article: $article,
+            targetStatus: ArticleStatus::Draft,
+            publishedAt: null,
+            event: 'unpublished',
+            description: "Unpublished article '{$article->title}'.",
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function requestPublish(User $actor, Article $article): Article
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat diajukan untuk terbit.');
+        }
+
+        if ($article->status !== ArticleStatus::Draft) {
+            throw new InvalidArgumentException('Hanya artikel berstatus Draft yang dapat diajukan untuk diterbitkan.');
+        }
+
+        return $this->applyStatusTransition(
+            actor: $actor,
+            article: $article,
+            targetStatus: ArticleStatus::PendingReview,
+            publishedAt: $article->published_at,
+            event: 'publish_requested',
+            description: "Requested publication for article '{$article->title}'.",
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function cancelRequestPublish(User $actor, Article $article): Article
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat dibatalkan pengajuan terbitnya.');
+        }
+
+        if ($article->status !== ArticleStatus::PendingReview) {
+            throw new InvalidArgumentException('Hanya artikel berstatus Menunggu Review yang dapat dibatalkan pengajuannya.');
+        }
+
+        return $this->applyStatusTransition(
+            actor: $actor,
+            article: $article,
+            targetStatus: ArticleStatus::Draft,
+            publishedAt: $article->published_at,
+            event: 'publish_request_cancelled',
+            description: "Cancelled publication request for article '{$article->title}'.",
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function delete(User $actor, Article $article): void
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel ini sudah berada di tempat sampah.');
+        }
+
+        DB::transaction(function () use ($article): void {
+            $article->delete();
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function restore(User $actor, Article $article): Article
+    {
+        if (! $article->trashed()) {
+            throw new InvalidArgumentException('Artikel ini tidak berada di tempat sampah.');
+        }
+
+        return DB::transaction(function () use ($article): Article {
+            $article->restore();
+
+            return $article->refresh();
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function forceDelete(User $actor, Article $article): int
+    {
+        if (! $article->trashed()) {
+            throw new InvalidArgumentException('Pindahkan artikel ke tempat sampah terlebih dahulu sebelum dihapus permanen.');
+        }
+
+        $result = $this->forceDeleteCollection($actor, [$article]);
+
+        return $result['files_count'];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bulkDelete(User $actor, array $ids): int
+    {
+        $cleanIds = $this->normalizeIds($ids);
+
+        if ($cleanIds === []) {
+            throw new InvalidArgumentException('Pilih minimal satu artikel.');
+        }
+
+        $articles = Article::query()->whereIn('id', $cleanIds)->get();
+        $authorized = $articles->filter(static fn (Article $article): bool => Gate::forUser($actor)->allows('delete', $article));
+
+        if ($authorized->isEmpty()) {
+            throw new InvalidArgumentException('Tidak ada artikel yang diizinkan untuk dihapus.');
+        }
+
+        return DB::transaction(function () use ($authorized): int {
+            foreach ($authorized as $article) {
+                $article->delete();
+            }
+
+            return $authorized->count();
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bulkForceDelete(User $actor, array $ids): array
+    {
+        $cleanIds = $this->normalizeIds($ids);
+
+        if ($cleanIds === []) {
+            throw new InvalidArgumentException('Pilih minimal satu artikel di tempat sampah.');
+        }
+
+        $articles = Article::onlyTrashed()->whereIn('id', $cleanIds)->get();
+        $authorized = $articles
+            ->filter(static fn (Article $article): bool => Gate::forUser($actor)->allows('forceDelete', $article))
+            ->values()
+            ->all();
+
+        if ($authorized === []) {
+            throw new InvalidArgumentException('Tidak ada artikel di tempat sampah yang diizinkan untuk dihapus permanen.');
+        }
+
+        return $this->forceDeleteCollection($actor, $authorized);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bulkPublish(User $actor, array $ids): int
+    {
+        return $this->bulkTransitionStatus(
+            actor: $actor,
+            ids: $ids,
+            ability: 'publish',
+            eligible: static fn (Article $article): bool => $article->status !== ArticleStatus::Published,
+            targetStatus: ArticleStatus::Published,
+            event: 'published',
+            emptyMessage: 'Tidak ada artikel belum terbit yang diizinkan untuk dipublikasikan.',
+            publishedAtResolver: static fn (): mixed => now(),
+            descriptionBuilder: static fn (Article $article): string => "Published article '{$article->title}'.",
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bulkUnpublish(User $actor, array $ids): int
+    {
+        return $this->bulkTransitionStatus(
+            actor: $actor,
+            ids: $ids,
+            ability: 'unpublish',
+            eligible: static fn (Article $article): bool => $article->status === ArticleStatus::Published,
+            targetStatus: ArticleStatus::Draft,
+            event: 'unpublished',
+            emptyMessage: 'Tidak ada artikel berstatus Terbit yang diizinkan untuk di-unpublish.',
+            publishedAtResolver: static fn (): mixed => null,
+            descriptionBuilder: static fn (Article $article): string => "Unpublished article '{$article->title}'.",
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bulkRequestPublish(User $actor, array $ids): int
+    {
+        return $this->bulkTransitionStatus(
+            actor: $actor,
+            ids: $ids,
+            ability: 'requestPublish',
+            eligible: static fn (Article $article): bool => $article->status === ArticleStatus::Draft,
+            targetStatus: ArticleStatus::PendingReview,
+            event: 'publish_requested',
+            emptyMessage: 'Tidak ada artikel berstatus Draft yang diizinkan untuk diajukan publish.',
+            publishedAtResolver: static fn (Article $article): mixed => $article->published_at,
+            descriptionBuilder: static fn (Article $article): string => "Requested publication for article '{$article->title}'.",
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bulkCancelRequestPublish(User $actor, array $ids): int
+    {
+        return $this->bulkTransitionStatus(
+            actor: $actor,
+            ids: $ids,
+            ability: 'cancelRequestPublish',
+            eligible: static fn (Article $article): bool => $article->status === ArticleStatus::PendingReview,
+            targetStatus: ArticleStatus::Draft,
+            event: 'publish_request_cancelled',
+            emptyMessage: 'Tidak ada artikel berstatus Menunggu Review yang diizinkan untuk dibatalkan pengajuannya.',
+            publishedAtResolver: static fn (Article $article): mixed => $article->published_at,
+            descriptionBuilder: static fn (Article $article): string => "Cancelled publication request for article '{$article->title}'.",
+        );
+    }
+
+    /**
+     * Persist a single article status transition with a clean English activity log entry.
+     */
+    private function applyStatusTransition(
+        User $actor,
+        Article $article,
+        ArticleStatus $targetStatus,
+        mixed $publishedAt,
+        string $event,
+        string $description,
+    ): Article {
+        return DB::transaction(function () use ($actor, $article, $targetStatus, $publishedAt, $event, $description): Article {
+            $oldStatus = $article->status->value;
+
+            $article->status = $targetStatus;
+            $article->published_at = $publishedAt;
+            $article->save();
+
+            activity('articles')
+                ->performedOn($article)
+                ->causedBy($actor)
+                ->event($event)
+                ->withChanges([
+                    'old' => ['status' => $oldStatus],
+                    'attributes' => ['status' => $targetStatus->value],
+                ])
+                ->log($description);
+
+            return $article->refresh();
+        });
+    }
+
+    /**
+     * Shared transactional status transition for bulk article actions with per-record policy checks.
+     *
+     * @param  list<int|string>  $ids
+     * @param  callable(Article): bool  $eligible
+     * @param  callable(Article): mixed  $publishedAtResolver
+     * @param  callable(Article): string  $descriptionBuilder
+     */
+    private function bulkTransitionStatus(
+        User $actor,
+        array $ids,
+        string $ability,
+        callable $eligible,
+        ArticleStatus $targetStatus,
+        string $event,
+        string $emptyMessage,
+        callable $publishedAtResolver,
+        callable $descriptionBuilder,
+    ): int {
+        $cleanIds = $this->normalizeIds($ids);
+
+        if ($cleanIds === []) {
+            throw new InvalidArgumentException('Pilih minimal satu artikel terlebih dahulu.');
+        }
+
+        $authorized = Article::query()
+            ->whereIn('id', $cleanIds)
+            ->get()
+            ->filter(static fn (Article $article): bool => $eligible($article) && Gate::forUser($actor)->allows($ability, $article));
+
+        if ($authorized->isEmpty()) {
+            throw new InvalidArgumentException($emptyMessage);
+        }
+
+        return DB::transaction(function () use ($actor, $authorized, $targetStatus, $event, $publishedAtResolver, $descriptionBuilder): int {
+            foreach ($authorized as $article) {
+                $this->applyStatusTransition(
+                    actor: $actor,
+                    article: $article,
+                    targetStatus: $targetStatus,
+                    publishedAt: $publishedAtResolver($article),
+                    event: $event,
+                    description: $descriptionBuilder($article),
+                );
+            }
+
+            return $authorized->count();
+        });
+    }
+
+    /**
+     * Permanently delete a list of trashed articles inside a transaction, then remove unshared image files.
+     *
+     * @param  list<Article>  $articles
+     * @return array{articles_count: int, files_count: int}
+     */
+    private function forceDeleteCollection(User $actor, array $articles): array
+    {
+        $deletingIds = array_map(static fn (Article $article): int => $article->id, $articles);
+        $coverPaths = [];
+        $candidateInlineFiles = [];
+        $auditMeta = [];
+
+        foreach ($articles as $article) {
+            if (is_string($article->featured_image_path) && $article->featured_image_path !== '') {
+                $coverPaths[] = $article->featured_image_path;
+            }
+
+            foreach (Article::extractInlineImageFilenames($article->content) as $filename) {
+                $candidateInlineFiles[$filename] = true;
+            }
+
+            $auditMeta[$article->id] = [
+                'title' => $article->title,
+                'slug' => $article->slug,
+            ];
+        }
+
+        // Remove rows first inside a DB transaction so a failed delete never destroys live images.
+        DB::transaction(function () use ($articles): void {
+            foreach ($articles as $article) {
+                $article->categories()->detach();
+                $article->forceDelete();
+            }
+        });
+
+        $inlineToDelete = [];
+
+        foreach (array_keys($candidateInlineFiles) as $filename) {
+            $stillReferenced = Article::withTrashed()
+                ->whereNotIn('id', $deletingIds)
+                ->where('content', 'like', '%'.addcslashes($filename, '%_\\').'%')
+                ->exists();
+
+            if (! $stillReferenced) {
+                $inlineToDelete[] = $filename;
+            }
+        }
+
+        $deletedFilesCount = $this->deleteCoverFiles($coverPaths) + $this->countAndDeleteInlineImages($inlineToDelete);
+
+        foreach ($auditMeta as $id => $meta) {
+            activity('articles')
+                ->causedBy($actor)
+                ->event('force_deleted')
+                ->withProperties([
+                    'article_id' => $id,
+                    'title' => $meta['title'],
+                    'slug' => $meta['slug'],
+                ])
+                ->log("Permanently deleted article '{$meta['title']}'.");
+        }
+
+        return [
+            'articles_count' => count($articles),
+            'files_count' => $deletedFilesCount,
+        ];
+    }
+
+    /**
+     * Normalize and deduplicate a raw list of numeric article IDs.
+     *
+     * @param  array<int, int|string>  $ids
+     * @return list<int>
+     */
+    private function normalizeIds(array $ids): array
+    {
+        return collect($ids)
+            ->map(static fn (mixed $id): int => is_numeric($id) ? (int) $id : 0)
+            ->filter(static fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Safely delete validated cover image paths from private storage.
+     *
+     * @param  list<string>  $paths
+     */
+    private function deleteCoverFiles(array $paths): int
+    {
+        $disk = Storage::disk(Article::STORAGE_DISK);
+        $deleted = 0;
+
+        foreach (array_unique($paths) as $path) {
+            if (! str_starts_with($path, Article::STORAGE_DIRECTORY.'/')) {
+                continue;
+            }
+
+            if (preg_match(Article::COVER_FILENAME_PATTERN, basename($path)) !== 1) {
+                continue;
+            }
+
+            if ($disk->exists($path) && $disk->delete($path)) {
+                $deleted++;
+            }
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Safely delete validated inline image files and return how many files were removed.
+     *
+     * @param  list<string>  $filenames
+     */
+    private function countAndDeleteInlineImages(array $filenames): int
+    {
+        $disk = Storage::disk(Article::STORAGE_DISK);
+        $deleted = 0;
+
+        foreach (array_unique($filenames) as $filename) {
+            if (preg_match(Article::INLINE_FILENAME_PATTERN, $filename) !== 1) {
+                continue;
+            }
+
+            $relativePath = Article::INLINE_IMAGE_DIRECTORY.'/'.$filename;
+
+            if ($disk->exists($relativePath) && $disk->delete($relativePath)) {
+                $deleted++;
+            }
+        }
+
+        return $deleted;
+    }
+
+    /**
      * Normalize article scalar attributes and compute reading time automatically.
      *
      * @param  array<string, mixed>  $data
@@ -252,10 +925,11 @@ class ArticleServices implements ArticleContract
     /**
      * Ensure slug is unique across both active and soft-deleted articles.
      */
-    private function ensureUniqueSlug(string $slug): void
+    private function ensureUniqueSlug(string $slug, ?int $ignoreId = null): void
     {
         $existing = Article::withTrashed()
             ->where('slug', $slug)
+            ->when($ignoreId !== null, static fn (Builder $query) => $query->where('id', '!=', $ignoreId))
             ->first(['id', 'deleted_at']);
 
         if ($existing === null) {
@@ -390,6 +1064,96 @@ class ArticleServices implements ArticleContract
             'filename' => $filename,
             'path' => $storedPath,
         ];
+    }
+
+    /**
+     * Safely resolve a validated private raster image within its expected directory.
+     *
+     * @return array{path: string, mime: string, last_modified: int, etag: string}|null
+     */
+    private function resolveStoredImage(string $directory, string $filename, string $pattern): ?array
+    {
+        if (preg_match($pattern, $filename) !== 1) {
+            return null;
+        }
+
+        $relativePath = $directory.'/'.$filename;
+        $disk = Storage::disk(Article::STORAGE_DISK);
+
+        if (! $disk->exists($relativePath)) {
+            return null;
+        }
+
+        $baseDir = realpath($disk->path($directory));
+        $fullPath = realpath($disk->path($relativePath));
+
+        if ($baseDir === false || $fullPath === false || ! str_starts_with($fullPath, $baseDir.DIRECTORY_SEPARATOR)) {
+            return null;
+        }
+
+        $extension = Str::lower(pathinfo($filename, PATHINFO_EXTENSION));
+        $mime = self::EXTENSION_TO_MIME[$extension] ?? null;
+
+        if ($mime === null) {
+            return null;
+        }
+
+        $lastModified = (int) $disk->lastModified($relativePath);
+
+        return [
+            'path' => $fullPath,
+            'mime' => $mime,
+            'last_modified' => $lastModified,
+            'etag' => sha1($relativePath.'|'.$lastModified),
+        ];
+    }
+
+    /**
+     * Restrict an article query to records owned by the actor unless they hold articles.view_all.
+     *
+     * @param  Builder<Article>  $query
+     * @return Builder<Article>
+     */
+    private function scopeVisibleTo(Builder $query, User $actor): Builder
+    {
+        if (Gate::forUser($actor)->allows('viewAll', Article::class)) {
+            return $query;
+        }
+
+        return $query->where('articles.author_id', $actor->id);
+    }
+
+    /**
+     * Apply whitelisted 3-state column sorting with deterministic tie-breakers.
+     *
+     * @param  Builder<Article>  $query
+     */
+    private function applySorting(Builder $query, string $sortBy, string $sortDir): void
+    {
+        $direction = Str::lower(trim($sortDir));
+
+        if (! in_array($direction, ['asc', 'desc'], true)) {
+            $query->orderByDesc('articles.created_at')->orderByDesc('articles.id');
+
+            return;
+        }
+
+        match (Str::lower(trim($sortBy))) {
+            'title' => $query->orderBy('articles.title', $direction)->orderBy('articles.id', $direction),
+            'status' => $query->orderBy('articles.status', $direction)->orderByDesc('articles.created_at')->orderByDesc('articles.id'),
+            'author' => $query->orderBy(
+                User::query()
+                    ->select('name')
+                    ->whereColumn('users.id', 'articles.author_id')
+                    ->limit(1),
+                $direction,
+            )->orderByDesc('articles.id'),
+            'reading_time_minutes' => $query->orderBy('articles.reading_time_minutes', $direction)->orderByDesc('articles.id'),
+            'views_count' => $query->orderBy('articles.views_count', $direction)->orderByDesc('articles.id'),
+            'is_featured' => $query->orderBy('articles.is_featured', $direction)->orderByDesc('articles.created_at'),
+            'created_at' => $query->orderBy('articles.created_at', $direction)->orderBy('articles.id', $direction),
+            default => $query->orderByDesc('articles.created_at')->orderByDesc('articles.id'),
+        };
     }
 
     /**

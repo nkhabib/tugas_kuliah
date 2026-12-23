@@ -3,6 +3,8 @@
     'label',
     'variant' => 'neutral',
     'type' => 'button',
+    'href' => null,
+    'navigate' => true,
 ])
 
 @php
@@ -42,20 +44,38 @@
     x-on:resize.window="hide()"
     x-on:keydown.escape.window="hide()"
 >
-    <button
-        type="{{ $type }}"
-        aria-label="{{ $label }}"
-        x-bind:aria-describedby="open ? '{{ $tooltipId }}' : null"
-        x-on:mouseenter="show($el)"
-        x-on:mouseleave="hide()"
-        x-on:focus="show($el)"
-        x-on:blur="hide()"
-        {{ $attributes->except('wire:key')->merge([
-            'class' => 'inline-flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed '.$variantClasses,
-        ]) }}
-    >
-        <x-admin.icon :name="$icon" class="w-4 h-4" />
-    </button>
+    @if ($href)
+        <a
+            href="{{ $href }}"
+            @if ($navigate) wire:navigate @endif
+            aria-label="{{ $label }}"
+            x-bind:aria-describedby="open ? '{{ $tooltipId }}' : null"
+            x-on:mouseenter="show($el)"
+            x-on:mouseleave="hide()"
+            x-on:focus="show($el)"
+            x-on:blur="hide()"
+            {{ $attributes->except('wire:key')->merge([
+                'class' => 'inline-flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900 '.$variantClasses,
+            ]) }}
+        >
+            <x-admin.icon :name="$icon" class="w-4 h-4" />
+        </a>
+    @else
+        <button
+            type="{{ $type }}"
+            aria-label="{{ $label }}"
+            x-bind:aria-describedby="open ? '{{ $tooltipId }}' : null"
+            x-on:mouseenter="show($el)"
+            x-on:mouseleave="hide()"
+            x-on:focus="show($el)"
+            x-on:blur="hide()"
+            {{ $attributes->except('wire:key')->merge([
+                'class' => 'inline-flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed '.$variantClasses,
+            ]) }}
+        >
+            <x-admin.icon :name="$icon" class="w-4 h-4" />
+        </button>
+    @endif
 
     <span
         id="{{ $tooltipId }}"

@@ -5,6 +5,7 @@ namespace App\Enums;
 enum ArticleStatus: string
 {
     case Draft = 'draft';
+    case PendingReview = 'pending_review';
     case Scheduled = 'scheduled';
     case Published = 'published';
     case Archived = 'archived';
@@ -16,6 +17,7 @@ enum ArticleStatus: string
     {
         return match ($this) {
             self::Draft => 'Draft',
+            self::PendingReview => 'Menunggu Review',
             self::Scheduled => 'Terjadwal',
             self::Published => 'Terbit',
             self::Archived => 'Diarsipkan',
@@ -29,6 +31,7 @@ enum ArticleStatus: string
     {
         return match ($this) {
             self::Draft => 'neutral',
+            self::PendingReview => 'warning',
             self::Scheduled => 'accent',
             self::Published => 'success',
             self::Archived => 'neutral',

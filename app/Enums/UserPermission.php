@@ -5,9 +5,11 @@ namespace App\Enums;
 enum UserPermission: string
 {
     case ViewArticles = 'articles.view';
+    case ViewAllArticles = 'articles.view_all';
     case CreateArticles = 'articles.create';
     case EditArticles = 'articles.edit';
     case DeleteArticles = 'articles.delete';
+    case RequestPublishArticles = 'articles.request_publish';
     case PublishArticles = 'articles.publish';
     case ViewCategories = 'categories.view';
     case CreateCategories = 'categories.create';

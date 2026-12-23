@@ -45,10 +45,10 @@ class AdminNavigation
                 'items' => array_values(array_filter([
                     $user->can(UserPermission::ViewArticles->value) ? [
                         'label' => 'Berita & Artikel',
-                        'route' => null,
-                        'active' => false,
+                        'route' => 'admin.articles.index',
+                        'active' => request()->routeIs('admin.articles.index', 'admin.articles.show', 'admin.articles.edit'),
                         'icon' => 'document',
-                        'badge' => 'Soon',
+                        'badge' => null,
                     ] : null,
                     $user->can(UserPermission::CreateArticles->value) ? [
                         'label' => 'Tulis Artikel',

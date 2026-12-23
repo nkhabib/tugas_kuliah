@@ -63,6 +63,14 @@ class UserFactory extends Factory
     }
 
     /**
+     * Indicate that the user is an editor.
+     */
+    public function editor(): static
+    {
+        return $this->withRole(UserRole::Editor);
+    }
+
+    /**
      * Indicate that the user is a creator.
      */
     public function creator(): static

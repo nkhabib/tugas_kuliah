@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ArticleCoverRequest;
 use App\Http\Requests\Admin\ArticleMediaRequest;
+use App\Models\Article;
 use App\Services\Article\ArticleContract;
 use DateTimeImmutable;
+use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ArticleMediaController extends Controller
@@ -24,6 +27,28 @@ class ArticleMediaController extends Controller
 
         abort_if($resolved === null, 404);
 
+        return $this->streamPrivateImage($request, $resolved);
+    }
+
+    /**
+     * Stream an article's private featured cover image after ArticlePolicy authorization.
+     */
+    public function cover(ArticleCoverRequest $request, Article $article): BinaryFileResponse
+    {
+        $resolved = $this->articleService->resolveCoverImage($article);
+
+        abort_if($resolved === null, 404);
+
+        return $this->streamPrivateImage($request, $resolved);
+    }
+
+    /**
+     * Build a hardened private image response with strict headers and ETag caching.
+     *
+     * @param  array{path: string, mime: string, last_modified: int, etag: string}  $resolved
+     */
+    private function streamPrivateImage(Request $request, array $resolved): BinaryFileResponse
+    {
         $response = response()->file($resolved['path'], [
             'Content-Type' => $resolved['mime'],
             'X-Content-Type-Options' => 'nosniff',

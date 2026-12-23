@@ -5,6 +5,9 @@ use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\SiteAssetController;
 use App\Livewire\Admin\ActivityLogs;
 use App\Livewire\Admin\Articles\Create as ArticleCreate;
+use App\Livewire\Admin\Articles\Edit as ArticleEdit;
+use App\Livewire\Admin\Articles\Index as ArticleIndex;
+use App\Livewire\Admin\Articles\Show as ArticleShow;
 use App\Livewire\Admin\Auth\Login;
 use App\Livewire\Admin\Auth\ResetPassword;
 use App\Livewire\Admin\Categories;
@@ -39,8 +42,29 @@ Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(f
         Route::get('/profile', Profile::class)->name('profile');
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+        Route::middleware('permission:articles.view')->group(function (): void {
+            Route::get('/articles', ArticleIndex::class)->name('articles.index');
+        });
+
         Route::middleware('permission:articles.create')->group(function (): void {
             Route::get('/articles/create', ArticleCreate::class)->name('articles.create');
+        });
+
+        Route::middleware('permission:articles.edit')->group(function (): void {
+            Route::get('/articles/{article}/edit', ArticleEdit::class)
+                ->whereNumber('article')
+                ->name('articles.edit');
+        });
+
+        Route::middleware('permission:articles.view')->group(function (): void {
+            Route::get('/articles/{article}', ArticleShow::class)
+                ->whereNumber('article')
+                ->name('articles.show');
+
+            Route::get('/articles/{article}/cover', [ArticleMediaController::class, 'cover'])
+                ->whereNumber('article')
+                ->withTrashed()
+                ->name('articles.cover');
         });
 
         Route::middleware('permission:articles.view|articles.create|articles.edit|articles.publish')->group(function (): void {

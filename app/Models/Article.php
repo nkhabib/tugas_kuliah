@@ -46,7 +46,23 @@ class Article extends Model
 
     public const INLINE_FILENAME_PATTERN = '/^inline-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|jpeg|webp)$/';
 
+    public const COVER_FILENAME_PATTERN = '/^cover-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|jpeg|webp)$/';
+
     public const WORDS_PER_MINUTE = 200;
+
+    /**
+     * Extract unique validated inline image filenames referenced in Markdown content.
+     *
+     * @return list<string>
+     */
+    public static function extractInlineImageFilenames(string $content): array
+    {
+        if (preg_match_all('/\/khabib\/article-media\/(inline-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpg|jpeg|webp))/', $content, $matches) === 0) {
+            return [];
+        }
+
+        return array_values(array_unique($matches[1]));
+    }
 
     /**
      * Count clean words from article content (strips basic Markdown markers and HTML tags).

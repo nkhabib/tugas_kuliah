@@ -261,9 +261,7 @@ class UserManagementTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         $admin = User::factory()->admin()->create(['name' => 'Admin Alfa']);
         User::factory()->creator()->create(['name' => 'Zara Reporter', 'email' => 'zara@example.com']);
-        $customRole = Role::create(['name' => 'editor', 'guard_name' => 'web']);
-        $editor = User::factory()->create(['name' => 'Andi Editor', 'email' => 'andi@example.com']);
-        $editor->assignRole($customRole);
+        $editor = User::factory()->editor()->create(['name' => 'Andi Editor', 'email' => 'andi@example.com']);
 
         $this->actingAs($admin);
 
