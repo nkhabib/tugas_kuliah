@@ -215,44 +215,14 @@ class ArticleServices implements ArticleContract
             ];
         }
 
-        return $this->countPendingByType(Article::query());
-    }
-
-    /**
-     * Count pending publish, edit, unpublish, and delete requests on the given base query.
-     *
-     * @param  Builder<Article>  $base
-     * @return array{total_count: int, publish_count: int, edit_count: int, unpublish_count: int, delete_count: int}
-     */
-    private function countPendingByType(Builder $base): array
-    {
-        $publishCount = (clone $base)->where('status', ArticleStatus::PendingReview->value)->count();
-
-        $publishedPending = (clone $base)
-            ->where('status', ArticleStatus::Published->value)
-            ->where('edit_request_status', ArticleEditRequestStatus::Pending->value);
-
-        $editCount = (clone $publishedPending)
-            ->where(function (Builder $query): void {
-                $query->where('edit_request_type', ArticleRequestType::Edit->value)
-                    ->orWhereNull('edit_request_type');
-            })
-            ->count();
-
-        $unpublishCount = (clone $publishedPending)
-            ->where('edit_request_type', ArticleRequestType::Unpublish->value)
-            ->count();
-
-        $deleteCount = (clone $publishedPending)
-            ->where('edit_request_type', ArticleRequestType::Delete->value)
-            ->count();
+        $counter = $this->counters()->global();
 
         return [
-            'total_count' => $publishCount + $editCount + $unpublishCount + $deleteCount,
-            'publish_count' => $publishCount,
-            'edit_count' => $editCount,
-            'unpublish_count' => $unpublishCount,
-            'delete_count' => $deleteCount,
+            'total_count' => $counter->pendingRequestsTotal(),
+            'publish_count' => $counter->pending_review_count,
+            'edit_count' => $counter->pending_edit_count,
+            'unpublish_count' => $counter->pending_unpublish_count,
+            'delete_count' => $counter->pending_delete_count,
         ];
     }
 
@@ -265,10 +235,7 @@ class ArticleServices implements ArticleContract
             return 0;
         }
 
-        $query = Article::query();
-        $this->applyRequestFilter($query, 'any_pending');
-
-        return $query->count();
+        return $this->counters()->global()->pendingRequestsTotal();
     }
 
     /**
@@ -276,23 +243,31 @@ class ArticleServices implements ArticleContract
      */
     public function getOverviewStatsForActor(User $actor): array
     {
-        $base = $this->scopeVisibleTo(Article::query(), $actor);
-        $trashed = $this->scopeVisibleTo(Article::onlyTrashed(), $actor);
-        $pending = $this->countPendingByType($base);
+        $counter = Gate::forUser($actor)->allows('viewAll', Article::class)
+            ? $this->counters()->global()
+            : $this->counters()->forAuthor($actor->id);
 
         return [
-            'total_count' => (clone $base)->count(),
-            'draft_count' => (clone $base)->where('status', ArticleStatus::Draft->value)->count(),
-            'published_count' => (clone $base)->where('status', ArticleStatus::Published->value)->count(),
-            'featured_count' => (clone $base)->where('is_featured', true)->count(),
-            'trashed_count' => $trashed->count(),
-            'pending_edit_requests_count' => $pending['edit_count'] + $pending['unpublish_count'] + $pending['delete_count'],
-            'pending_requests_total' => $pending['total_count'],
-            'pending_publish_count' => $pending['publish_count'],
-            'pending_edit_count' => $pending['edit_count'],
-            'pending_unpublish_count' => $pending['unpublish_count'],
-            'pending_delete_count' => $pending['delete_count'],
+            'total_count' => $counter->total_count,
+            'draft_count' => $counter->draft_count,
+            'published_count' => $counter->published_count,
+            'featured_count' => $counter->featured_count,
+            'trashed_count' => $counter->trashed_count,
+            'pending_edit_requests_count' => $counter->pendingPublishedRequestsCount(),
+            'pending_requests_total' => $counter->pendingRequestsTotal(),
+            'pending_publish_count' => $counter->pending_review_count,
+            'pending_edit_count' => $counter->pending_edit_count,
+            'pending_unpublish_count' => $counter->pending_unpublish_count,
+            'pending_delete_count' => $counter->pending_delete_count,
         ];
+    }
+
+    /**
+     * Resolve the article counter contract for O(1) summary table lookups.
+     */
+    private function counters(): ArticleCounterContract
+    {
+        return app(ArticleCounterContract::class);
     }
 
     /**

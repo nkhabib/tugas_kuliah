@@ -9,6 +9,7 @@ use App\Enums\UserRole;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\User;
+use App\Services\Article\ArticleCounterContract;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -263,6 +264,9 @@ class ArticleSeeder extends Seeder
                     DB::table('article_category')->insert($pivotChunk);
                 }
             });
+
+            // Rebuild the summary table since chunk inserts bypass Eloquent observers.
+            app(ArticleCounterContract::class)->recalculateAll();
         });
     }
 

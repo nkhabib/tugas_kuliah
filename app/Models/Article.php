@@ -5,8 +5,10 @@ namespace App\Models;
 use App\Enums\ArticleEditRequestStatus;
 use App\Enums\ArticleRequestType;
 use App\Enums\ArticleStatus;
+use App\Observers\ArticleObserver;
 use Database\Factories\ArticleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +18,7 @@ use Illuminate\Support\Str;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
+#[ObservedBy([ArticleObserver::class])]
 #[Fillable([
     'author_id',
     'title',
