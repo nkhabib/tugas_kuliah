@@ -2,6 +2,9 @@
 
 namespace App\Policies;
 
+use App\Enums\ArticleEditRequestStatus;
+use App\Enums\ArticleRequestType;
+use App\Enums\ArticleStatus;
 use App\Enums\UserPermission;
 use App\Models\Article;
 use App\Models\User;
@@ -42,18 +45,88 @@ class ArticlePolicy
 
     /**
      * Determine whether the user can edit a specific article.
+     * Scoped creators cannot edit published articles until an admin approves their edit request.
      */
     public function update(User $user, Article $article): bool
     {
-        return $user->can(UserPermission::EditArticles->value) && $this->canAccessRecord($user, $article);
+        if (! $user->can(UserPermission::EditArticles->value) || ! $this->canAccessRecord($user, $article)) {
+            return false;
+        }
+
+        if ($this->isCreatorScoped($user) && $article->status === ArticleStatus::Published) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Determine whether a scoped creator can request edit, unpublish, or delete for their published article.
+     */
+    public function requestEdit(User $user, Article $article, ?ArticleRequestType $type = null): bool
+    {
+        if (
+            ! $this->isCreatorScoped($user)
+            || ! $this->canAccessRecord($user, $article)
+            || $article->status !== ArticleStatus::Published
+            || $article->trashed()
+            || $article->edit_request_status === ArticleEditRequestStatus::Pending
+        ) {
+            return false;
+        }
+
+        if ($type !== null) {
+            return $user->can($type->permission()->value);
+        }
+
+        foreach (ArticleRequestType::cases() as $case) {
+            if ($user->can($case->permission()->value)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether a scoped creator can cancel their pending request.
+     */
+    public function cancelRequestEdit(User $user, Article $article): bool
+    {
+        return $this->isCreatorScoped($user)
+            && $user->can($article->effectiveRequestType()->permission()->value)
+            && $this->canAccessRecord($user, $article)
+            && $article->status === ArticleStatus::Published
+            && ! $article->trashed()
+            && $article->edit_request_status === ArticleEditRequestStatus::Pending;
+    }
+
+    /**
+     * Determine whether an admin/super-admin can approve or reject a pending edit request.
+     */
+    public function reviewEditRequest(User $user, Article $article): bool
+    {
+        return $user->can(UserPermission::PublishArticles->value)
+            && ! $article->trashed()
+            && $article->status === ArticleStatus::Published
+            && $article->edit_request_status === ArticleEditRequestStatus::Pending;
     }
 
     /**
      * Determine whether the user can delete a specific article.
+     * Scoped creators cannot delete published articles; only admins may delete them.
      */
     public function delete(User $user, Article $article): bool
     {
-        return $user->can(UserPermission::DeleteArticles->value) && $this->canAccessRecord($user, $article);
+        if (! $user->can(UserPermission::DeleteArticles->value) || ! $this->canAccessRecord($user, $article)) {
+            return false;
+        }
+
+        if ($this->isCreatorScoped($user) && $article->status === ArticleStatus::Published) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -105,6 +178,14 @@ class ArticlePolicy
     public function unpublish(User $user, Article $article): bool
     {
         return $this->publish($user, $article);
+    }
+
+    /**
+     * Identify users scoped to their own articles who cannot publish directly (Creators).
+     */
+    private function isCreatorScoped(User $user): bool
+    {
+        return ! $this->viewAll($user) && ! $user->can(UserPermission::PublishArticles->value);
     }
 
     /**

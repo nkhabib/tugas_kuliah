@@ -2,9 +2,13 @@
 
 namespace App\Models;
 
+use App\Enums\ArticleEditRequestStatus;
+use App\Enums\ArticleRequestType;
 use App\Enums\ArticleStatus;
+use App\Observers\ArticleObserver;
 use Database\Factories\ArticleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +18,7 @@ use Illuminate\Support\Str;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
+#[ObservedBy([ArticleObserver::class])]
 #[Fillable([
     'author_id',
     'title',
@@ -24,6 +29,14 @@ use Spatie\Activitylog\Support\LogOptions;
     'featured_image_alt',
     'featured_image_caption',
     'status',
+    'edit_request_status',
+    'edit_request_type',
+    'edit_request_reason',
+    'edit_requested_by',
+    'edit_requested_at',
+    'edit_request_reviewed_by',
+    'edit_request_reviewed_at',
+    'edit_request_rejection_reason',
     'is_featured',
     'allow_comments',
     'tags',
@@ -251,6 +264,14 @@ class Article extends Model
     }
 
     /**
+     * Resolve the effective request type, defaulting legacy rows without a stored type to Edit.
+     */
+    public function effectiveRequestType(): ArticleRequestType
+    {
+        return $this->edit_request_type ?? ArticleRequestType::Edit;
+    }
+
+    /**
      * Get the author who created this article.
      *
      * @return BelongsTo<User, $this>
@@ -258,6 +279,26 @@ class Article extends Model
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'author_id');
+    }
+
+    /**
+     * Get the user who submitted the latest edit request for this article.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function editRequester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'edit_requested_by');
+    }
+
+    /**
+     * Get the admin who approved or rejected the latest edit request.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function editReviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'edit_request_reviewed_by');
     }
 
     /**
@@ -315,6 +356,10 @@ class Article extends Model
     {
         return [
             'status' => ArticleStatus::class,
+            'edit_request_status' => ArticleEditRequestStatus::class,
+            'edit_request_type' => ArticleRequestType::class,
+            'edit_requested_at' => 'datetime',
+            'edit_request_reviewed_at' => 'datetime',
             'is_featured' => 'boolean',
             'allow_comments' => 'boolean',
             'tags' => 'array',

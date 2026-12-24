@@ -74,6 +74,9 @@ class ArticleReadTest extends TestCase
         $this->assertTrue($creator->can(UserPermission::EditArticles->value));
         $this->assertTrue($creator->can(UserPermission::DeleteArticles->value));
         $this->assertTrue($creator->can(UserPermission::RequestPublishArticles->value));
+        $this->assertTrue($creator->can(UserPermission::RequestEditArticles->value));
+        $this->assertTrue($creator->can(UserPermission::RequestUnpublishArticles->value));
+        $this->assertTrue($creator->can(UserPermission::RequestDeleteArticles->value));
         $this->assertFalse($creator->can(UserPermission::ViewAllArticles->value));
         $this->assertFalse($creator->can(UserPermission::PublishArticles->value));
 

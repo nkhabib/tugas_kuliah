@@ -10,6 +10,9 @@ enum UserPermission: string
     case EditArticles = 'articles.edit';
     case DeleteArticles = 'articles.delete';
     case RequestPublishArticles = 'articles.request_publish';
+    case RequestEditArticles = 'articles.request_edit';
+    case RequestUnpublishArticles = 'articles.request_unpublish';
+    case RequestDeleteArticles = 'articles.request_delete';
     case PublishArticles = 'articles.publish';
     case ViewCategories = 'categories.view';
     case CreateCategories = 'categories.create';

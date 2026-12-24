@@ -2,6 +2,8 @@
 
 namespace App\Services\Article;
 
+use App\Enums\ArticleEditRequestStatus;
+use App\Enums\ArticleRequestType;
 use App\Enums\ArticleStatus;
 use App\Enums\UserPermission;
 use App\Enums\UserRole;
@@ -76,6 +78,8 @@ class ArticleServices implements ArticleContract
         $query->with([
             'author:id,name,email',
             'categories:id,name,slug',
+            'editRequester:id,name',
+            'editReviewer:id,name',
         ]);
 
         $this->scopeVisibleTo($query, $actor);
@@ -127,6 +131,12 @@ class ArticleServices implements ArticleContract
             default => null,
         };
 
+        $editRequest = Str::lower(trim((string) ($filters['edit_request'] ?? '')));
+
+        if ($editRequest !== '') {
+            $this->applyRequestFilter($query, $editRequest);
+        }
+
         $this->applySorting(
             $query,
             (string) ($filters['sort_by'] ?? ''),
@@ -139,18 +149,125 @@ class ArticleServices implements ArticleContract
     /**
      * {@inheritDoc}
      */
-    public function getOverviewStatsForActor(User $actor): array
+    public function paginateReviewQueue(User $actor, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $base = $this->scopeVisibleTo(Article::query(), $actor);
-        $trashed = $this->scopeVisibleTo(Article::onlyTrashed(), $actor);
+        $query = Article::query()
+            ->with([
+                'author:id,name,email',
+                'categories:id,name,slug',
+                'editRequester:id,name,email',
+                'editReviewer:id,name,email',
+            ]);
+
+        $requestType = Str::lower(trim((string) ($filters['request_type'] ?? '')));
+        $this->applyRequestFilter(
+            $query,
+            in_array($requestType, ['publish', 'edit', 'unpublish', 'delete'], true) ? $requestType : 'any_pending',
+        );
+
+        $search = trim((string) ($filters['search'] ?? ''));
+
+        if ($search !== '') {
+            $pattern = '%'.addcslashes($search, '%_\\').'%';
+
+            $query->where(function (Builder $subQuery) use ($pattern): void {
+                $subQuery
+                    ->where('title', 'like', $pattern)
+                    ->orWhere('slug', 'like', $pattern)
+                    ->orWhere('edit_request_reason', 'like', $pattern)
+                    ->orWhereHas('author', function (Builder $authorQuery) use ($pattern): void {
+                        $authorQuery->where('name', 'like', $pattern);
+                    })
+                    ->orWhereHas('editRequester', function (Builder $requesterQuery) use ($pattern): void {
+                        $requesterQuery->where('name', 'like', $pattern);
+                    });
+            });
+        }
+
+        $sortBy = Str::lower(trim((string) ($filters['sort_by'] ?? '')));
+        $sortDir = Str::lower(trim((string) ($filters['sort_dir'] ?? '')));
+
+        if (! in_array($sortDir, ['asc', 'desc'], true)) {
+            $query->orderByRaw('COALESCE(articles.edit_requested_at, articles.updated_at) DESC')
+                ->orderByDesc('articles.id');
+        } elseif ($sortBy === 'requested_at') {
+            $query->orderByRaw("COALESCE(articles.edit_requested_at, articles.updated_at) {$sortDir}")
+                ->orderBy('articles.id', $sortDir);
+        } else {
+            $this->applySorting($query, $sortBy, $sortDir);
+        }
+
+        return $query->paginate($perPage);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function getReviewQueueStats(User $actor): array
+    {
+        if (! $actor->can(UserPermission::PublishArticles->value)) {
+            return [
+                'total_count' => 0,
+                'publish_count' => 0,
+                'edit_count' => 0,
+                'unpublish_count' => 0,
+                'delete_count' => 0,
+            ];
+        }
+
+        $counter = $this->counters()->global();
 
         return [
-            'total_count' => (clone $base)->count(),
-            'draft_count' => (clone $base)->where('status', ArticleStatus::Draft->value)->count(),
-            'published_count' => (clone $base)->where('status', ArticleStatus::Published->value)->count(),
-            'featured_count' => (clone $base)->where('is_featured', true)->count(),
-            'trashed_count' => $trashed->count(),
+            'total_count' => $counter->pendingRequestsTotal(),
+            'publish_count' => $counter->pending_review_count,
+            'edit_count' => $counter->pending_edit_count,
+            'unpublish_count' => $counter->pending_unpublish_count,
+            'delete_count' => $counter->pending_delete_count,
         ];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function countPendingReviewQueue(User $actor): int
+    {
+        if (! $actor->can(UserPermission::PublishArticles->value)) {
+            return 0;
+        }
+
+        return $this->counters()->global()->pendingRequestsTotal();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function getOverviewStatsForActor(User $actor): array
+    {
+        $counter = Gate::forUser($actor)->allows('viewAll', Article::class)
+            ? $this->counters()->global()
+            : $this->counters()->forAuthor($actor->id);
+
+        return [
+            'total_count' => $counter->total_count,
+            'draft_count' => $counter->draft_count,
+            'published_count' => $counter->published_count,
+            'featured_count' => $counter->featured_count,
+            'trashed_count' => $counter->trashed_count,
+            'pending_edit_requests_count' => $counter->pendingPublishedRequestsCount(),
+            'pending_requests_total' => $counter->pendingRequestsTotal(),
+            'pending_publish_count' => $counter->pending_review_count,
+            'pending_edit_count' => $counter->pending_edit_count,
+            'pending_unpublish_count' => $counter->pending_unpublish_count,
+            'pending_delete_count' => $counter->pending_delete_count,
+        ];
+    }
+
+    /**
+     * Resolve the article counter contract for O(1) summary table lookups.
+     */
+    private function counters(): ArticleCounterContract
+    {
+        return app(ArticleCounterContract::class);
     }
 
     /**
@@ -191,6 +308,8 @@ class ArticleServices implements ArticleContract
             ->with([
                 'author:id,name,email',
                 'categories:id,name,slug',
+                'editRequester:id,name,email',
+                'editReviewer:id,name,email',
             ])
             ->find($id);
     }
@@ -339,6 +458,10 @@ class ArticleServices implements ArticleContract
             throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat diedit. Pulihkan terlebih dahulu.');
         }
 
+        if ($this->isCreatorScoped($actor) && $article->status === ArticleStatus::Published) {
+            throw new InvalidArgumentException('Artikel yang sudah terbit tidak dapat diedit langsung. Ajukan izin edit ke admin terlebih dahulu.');
+        }
+
         $attributes = $this->normalizeAttributes($data);
         $this->ensureUniqueSlug($attributes['slug'], $article->id);
 
@@ -416,6 +539,7 @@ class ArticleServices implements ArticleContract
             publishedAt: now(),
             event: 'published',
             description: "Published article '{$article->title}'.",
+            clearEditRequest: true,
         );
     }
 
@@ -439,6 +563,7 @@ class ArticleServices implements ArticleContract
             publishedAt: null,
             event: 'unpublished',
             description: "Unpublished article '{$article->title}'.",
+            clearEditRequest: true,
         );
     }
 
@@ -491,10 +616,272 @@ class ArticleServices implements ArticleContract
     /**
      * {@inheritDoc}
      */
+    public function rejectPublishRequest(User $actor, Article $article, ?string $rejectionReason = null): Article
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat dikembalikan ke draft.');
+        }
+
+        if ($article->status !== ArticleStatus::PendingReview) {
+            throw new InvalidArgumentException('Hanya artikel berstatus Menunggu Review yang dapat dikembalikan ke draft.');
+        }
+
+        $cleanReason = $this->normalizeOptionalNote($rejectionReason);
+
+        return DB::transaction(function () use ($actor, $article, $cleanReason): Article {
+            $oldStatus = $article->status->value;
+
+            $article->forceFill([
+                'status' => ArticleStatus::Draft,
+                'edit_request_rejection_reason' => $cleanReason,
+            ])->save();
+
+            activity('articles')
+                ->performedOn($article)
+                ->causedBy($actor)
+                ->event('publish_rejected')
+                ->withChanges([
+                    'old' => ['status' => $oldStatus],
+                    'attributes' => [
+                        'status' => ArticleStatus::Draft->value,
+                        'reason' => $cleanReason,
+                    ],
+                ])
+                ->log("Returned article '{$article->title}' from review back to draft.");
+
+            return $article->refresh()->load(['author', 'categories']);
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function requestEdit(User $actor, Article $article, ?string $reason = null, ArticleRequestType $type = ArticleRequestType::Edit): Article
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat diajukan perubahan.');
+        }
+
+        if ($article->status !== ArticleStatus::Published) {
+            throw new InvalidArgumentException('Pengajuan edit, unpublish, atau hapus hanya berlaku untuk artikel berstatus Terbit.');
+        }
+
+        if (! $this->isCreatorScoped($actor)) {
+            throw new InvalidArgumentException('Anda memiliki akses untuk mengelola artikel ini secara langsung tanpa pengajuan.');
+        }
+
+        if ($article->edit_request_status === ArticleEditRequestStatus::Pending) {
+            throw new InvalidArgumentException('Masih ada pengajuan untuk artikel ini yang menunggu persetujuan admin.');
+        }
+
+        $cleanReason = $this->normalizeOptionalNote($reason);
+
+        return DB::transaction(function () use ($actor, $article, $cleanReason, $type): Article {
+            $oldStatus = $article->edit_request_status?->value;
+
+            $article->forceFill([
+                'edit_request_status' => ArticleEditRequestStatus::Pending,
+                'edit_request_type' => $type,
+                'edit_request_reason' => $cleanReason,
+                'edit_requested_by' => $actor->id,
+                'edit_requested_at' => now(),
+                'edit_request_reviewed_by' => null,
+                'edit_request_reviewed_at' => null,
+                'edit_request_rejection_reason' => null,
+            ])->save();
+
+            activity('articles')
+                ->performedOn($article)
+                ->causedBy($actor)
+                ->event($type->value.'_requested')
+                ->withChanges([
+                    'old' => ['edit_request_status' => $oldStatus],
+                    'attributes' => [
+                        'edit_request_status' => ArticleEditRequestStatus::Pending->value,
+                        'edit_request_type' => $type->value,
+                        'edit_request_reason' => $cleanReason,
+                    ],
+                ])
+                ->log("Requested {$type->value} for published article '{$article->title}'.");
+
+            return $article->refresh()->load(['author', 'categories', 'editRequester', 'editReviewer']);
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function cancelRequestEdit(User $actor, Article $article): Article
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat dibatalkan pengajuannya.');
+        }
+
+        if ($article->status !== ArticleStatus::Published || $article->edit_request_status !== ArticleEditRequestStatus::Pending) {
+            throw new InvalidArgumentException('Tidak ada pengajuan aktif yang dapat dibatalkan.');
+        }
+
+        $type = $article->effectiveRequestType();
+
+        return DB::transaction(function () use ($actor, $article, $type): Article {
+            $this->clearEditRequestAttributes($article);
+            $article->save();
+
+            activity('articles')
+                ->performedOn($article)
+                ->causedBy($actor)
+                ->event($type->eventPrefix().'_cancelled')
+                ->withChanges([
+                    'old' => [
+                        'edit_request_status' => ArticleEditRequestStatus::Pending->value,
+                        'edit_request_type' => $type->value,
+                    ],
+                    'attributes' => [
+                        'edit_request_status' => null,
+                        'edit_request_type' => null,
+                    ],
+                ])
+                ->log("Cancelled {$type->value} request for published article '{$article->title}'.");
+
+            return $article->refresh()->load(['author', 'categories', 'editRequester', 'editReviewer']);
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function approveEditRequest(User $actor, Article $article): Article
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat disetujui pengajuannya.');
+        }
+
+        if ($article->status !== ArticleStatus::Published || $article->edit_request_status !== ArticleEditRequestStatus::Pending) {
+            throw new InvalidArgumentException('Hanya pengajuan yang sedang menunggu persetujuan yang dapat disetujui.');
+        }
+
+        $type = $article->effectiveRequestType();
+
+        return DB::transaction(function () use ($actor, $article, $type): Article {
+            $oldStatus = $article->status->value;
+
+            if ($type === ArticleRequestType::Delete) {
+                $article->forceFill([
+                    'edit_request_status' => ArticleEditRequestStatus::Approved,
+                    'edit_request_type' => $type,
+                    'edit_request_reviewed_by' => $actor->id,
+                    'edit_request_reviewed_at' => now(),
+                    'edit_request_rejection_reason' => null,
+                ])->save();
+
+                activity('articles')
+                    ->performedOn($article)
+                    ->causedBy($actor)
+                    ->event($type->eventPrefix().'_approved')
+                    ->withChanges([
+                        'old' => [
+                            'edit_request_status' => ArticleEditRequestStatus::Pending->value,
+                            'edit_request_type' => $type->value,
+                        ],
+                        'attributes' => [
+                            'edit_request_status' => ArticleEditRequestStatus::Approved->value,
+                            'deleted' => true,
+                        ],
+                    ])
+                    ->log("Approved delete request for article '{$article->title}' and moved to trash.");
+
+                $article->delete();
+
+                return $article->refresh()->load(['author', 'categories', 'editRequester', 'editReviewer']);
+            }
+
+            $article->forceFill([
+                'status' => ArticleStatus::Draft,
+                'published_at' => null,
+                'edit_request_status' => ArticleEditRequestStatus::Approved,
+                'edit_request_type' => $type,
+                'edit_request_reviewed_by' => $actor->id,
+                'edit_request_reviewed_at' => now(),
+                'edit_request_rejection_reason' => null,
+            ])->save();
+
+            activity('articles')
+                ->performedOn($article)
+                ->causedBy($actor)
+                ->event($type->eventPrefix().'_approved')
+                ->withChanges([
+                    'old' => [
+                        'status' => $oldStatus,
+                        'edit_request_status' => ArticleEditRequestStatus::Pending->value,
+                        'edit_request_type' => $type->value,
+                    ],
+                    'attributes' => [
+                        'status' => ArticleStatus::Draft->value,
+                        'edit_request_status' => ArticleEditRequestStatus::Approved->value,
+                    ],
+                ])
+                ->log("Approved {$type->value} request for article '{$article->title}' and reverted to draft.");
+
+            return $article->refresh()->load(['author', 'categories', 'editRequester', 'editReviewer']);
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function rejectEditRequest(User $actor, Article $article, ?string $rejectionReason = null): Article
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat ditolak pengajuannya.');
+        }
+
+        if ($article->status !== ArticleStatus::Published || $article->edit_request_status !== ArticleEditRequestStatus::Pending) {
+            throw new InvalidArgumentException('Hanya pengajuan yang sedang menunggu persetujuan yang dapat ditolak.');
+        }
+
+        $type = $article->effectiveRequestType();
+        $cleanReason = $this->normalizeOptionalNote($rejectionReason);
+
+        return DB::transaction(function () use ($actor, $article, $type, $cleanReason): Article {
+            $article->forceFill([
+                'edit_request_status' => ArticleEditRequestStatus::Rejected,
+                'edit_request_type' => $type,
+                'edit_request_reviewed_by' => $actor->id,
+                'edit_request_reviewed_at' => now(),
+                'edit_request_rejection_reason' => $cleanReason,
+            ])->save();
+
+            activity('articles')
+                ->performedOn($article)
+                ->causedBy($actor)
+                ->event($type->eventPrefix().'_rejected')
+                ->withChanges([
+                    'old' => [
+                        'edit_request_status' => ArticleEditRequestStatus::Pending->value,
+                        'edit_request_type' => $type->value,
+                    ],
+                    'attributes' => [
+                        'edit_request_status' => ArticleEditRequestStatus::Rejected->value,
+                        'edit_request_rejection_reason' => $cleanReason,
+                    ],
+                ])
+                ->log("Rejected {$type->value} request for published article '{$article->title}'.");
+
+            return $article->refresh()->load(['author', 'categories', 'editRequester', 'editReviewer']);
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function delete(User $actor, Article $article): void
     {
         if ($article->trashed()) {
             throw new InvalidArgumentException('Artikel ini sudah berada di tempat sampah.');
+        }
+
+        if ($this->isCreatorScoped($actor) && $article->status === ArticleStatus::Published) {
+            throw new InvalidArgumentException('Artikel yang sudah terbit hanya dapat dihapus oleh admin.');
         }
 
         DB::transaction(function () use ($article): void {
@@ -511,6 +898,10 @@ class ArticleServices implements ArticleContract
             throw new InvalidArgumentException('Artikel ini tidak berada di tempat sampah.');
         }
 
+        if ($this->isCreatorScoped($actor) && $article->status === ArticleStatus::Published) {
+            throw new InvalidArgumentException('Artikel yang sudah terbit hanya dapat dipulihkan oleh admin.');
+        }
+
         return DB::transaction(function () use ($article): Article {
             $article->restore();
 
@@ -525,6 +916,10 @@ class ArticleServices implements ArticleContract
     {
         if (! $article->trashed()) {
             throw new InvalidArgumentException('Pindahkan artikel ke tempat sampah terlebih dahulu sebelum dihapus permanen.');
+        }
+
+        if ($this->isCreatorScoped($actor) && $article->status === ArticleStatus::Published) {
+            throw new InvalidArgumentException('Artikel yang sudah terbit hanya dapat dihapus permanen oleh admin.');
         }
 
         $result = $this->forceDeleteCollection($actor, [$article]);
@@ -547,7 +942,7 @@ class ArticleServices implements ArticleContract
         $authorized = $articles->filter(static fn (Article $article): bool => Gate::forUser($actor)->allows('delete', $article));
 
         if ($authorized->isEmpty()) {
-            throw new InvalidArgumentException('Tidak ada artikel yang diizinkan untuk dihapus.');
+            throw new InvalidArgumentException('Tidak ada artikel yang diizinkan untuk dihapus. Artikel yang sudah terbit hanya dapat dihapus oleh admin.');
         }
 
         return DB::transaction(function () use ($authorized): int {
@@ -598,6 +993,7 @@ class ArticleServices implements ArticleContract
             emptyMessage: 'Tidak ada artikel belum terbit yang diizinkan untuk dipublikasikan.',
             publishedAtResolver: static fn (): mixed => now(),
             descriptionBuilder: static fn (Article $article): string => "Published article '{$article->title}'.",
+            clearEditRequest: true,
         );
     }
 
@@ -616,6 +1012,7 @@ class ArticleServices implements ArticleContract
             emptyMessage: 'Tidak ada artikel berstatus Terbit yang diizinkan untuk di-unpublish.',
             publishedAtResolver: static fn (): mixed => null,
             descriptionBuilder: static fn (Article $article): string => "Unpublished article '{$article->title}'.",
+            clearEditRequest: true,
         );
     }
 
@@ -665,12 +1062,18 @@ class ArticleServices implements ArticleContract
         mixed $publishedAt,
         string $event,
         string $description,
+        bool $clearEditRequest = false,
     ): Article {
-        return DB::transaction(function () use ($actor, $article, $targetStatus, $publishedAt, $event, $description): Article {
+        return DB::transaction(function () use ($actor, $article, $targetStatus, $publishedAt, $event, $description, $clearEditRequest): Article {
             $oldStatus = $article->status->value;
 
             $article->status = $targetStatus;
             $article->published_at = $publishedAt;
+
+            if ($clearEditRequest) {
+                $this->clearEditRequestAttributes($article);
+            }
+
             $article->save();
 
             activity('articles')
@@ -685,6 +1088,46 @@ class ArticleServices implements ArticleContract
 
             return $article->refresh();
         });
+    }
+
+    /**
+     * Reset all edit-request workflow fields back to null on the given article instance.
+     */
+    private function clearEditRequestAttributes(Article $article): void
+    {
+        $article->forceFill([
+            'edit_request_status' => null,
+            'edit_request_type' => null,
+            'edit_request_reason' => null,
+            'edit_requested_by' => null,
+            'edit_requested_at' => null,
+            'edit_request_reviewed_by' => null,
+            'edit_request_reviewed_at' => null,
+            'edit_request_rejection_reason' => null,
+        ]);
+    }
+
+    /**
+     * Identify users scoped to their own articles who cannot publish directly (Creators).
+     */
+    private function isCreatorScoped(User $actor): bool
+    {
+        return ! $actor->can(UserPermission::ViewAllArticles->value)
+            && ! $actor->can(UserPermission::PublishArticles->value);
+    }
+
+    /**
+     * Normalize optional edit-request or rejection notes to trimmed nullable text (max 500 chars).
+     */
+    private function normalizeOptionalNote(?string $note): ?string
+    {
+        $trimmed = trim((string) $note);
+
+        if ($trimmed === '') {
+            return null;
+        }
+
+        return mb_substr($trimmed, 0, 500);
     }
 
     /**
@@ -705,6 +1148,7 @@ class ArticleServices implements ArticleContract
         string $emptyMessage,
         callable $publishedAtResolver,
         callable $descriptionBuilder,
+        bool $clearEditRequest = false,
     ): int {
         $cleanIds = $this->normalizeIds($ids);
 
@@ -721,7 +1165,7 @@ class ArticleServices implements ArticleContract
             throw new InvalidArgumentException($emptyMessage);
         }
 
-        return DB::transaction(function () use ($actor, $authorized, $targetStatus, $event, $publishedAtResolver, $descriptionBuilder): int {
+        return DB::transaction(function () use ($actor, $authorized, $targetStatus, $event, $publishedAtResolver, $descriptionBuilder, $clearEditRequest): int {
             foreach ($authorized as $article) {
                 $this->applyStatusTransition(
                     actor: $actor,
@@ -730,6 +1174,7 @@ class ArticleServices implements ArticleContract
                     publishedAt: $publishedAtResolver($article),
                     event: $event,
                     description: $descriptionBuilder($article),
+                    clearEditRequest: $clearEditRequest,
                 );
             }
 
@@ -1460,6 +1905,45 @@ class ArticleServices implements ArticleContract
             'last_modified' => $lastModified,
             'etag' => sha1($relativePath.'|'.$lastModified),
         ];
+    }
+
+    /**
+     * Apply unified filtering for publish requests and published-article requests (edit, unpublish, delete).
+     *
+     * @param  Builder<Article>  $query
+     */
+    private function applyRequestFilter(Builder $query, string $filter): void
+    {
+        match ($filter) {
+            'publish' => $query->where('articles.status', ArticleStatus::PendingReview->value),
+            'edit' => $query
+                ->where('articles.status', ArticleStatus::Published->value)
+                ->where('articles.edit_request_status', ArticleEditRequestStatus::Pending->value)
+                ->where(function (Builder $sub): void {
+                    $sub->where('articles.edit_request_type', ArticleRequestType::Edit->value)
+                        ->orWhereNull('articles.edit_request_type');
+                }),
+            'unpublish' => $query
+                ->where('articles.status', ArticleStatus::Published->value)
+                ->where('articles.edit_request_status', ArticleEditRequestStatus::Pending->value)
+                ->where('articles.edit_request_type', ArticleRequestType::Unpublish->value),
+            'delete' => $query
+                ->where('articles.status', ArticleStatus::Published->value)
+                ->where('articles.edit_request_status', ArticleEditRequestStatus::Pending->value)
+                ->where('articles.edit_request_type', ArticleRequestType::Delete->value),
+            'any_pending' => $query->where(function (Builder $sub): void {
+                $sub->where('articles.status', ArticleStatus::PendingReview->value)
+                    ->orWhere(function (Builder $inner): void {
+                        $inner->where('articles.status', ArticleStatus::Published->value)
+                            ->where('articles.edit_request_status', ArticleEditRequestStatus::Pending->value);
+                    });
+            }),
+            'pending' => $query
+                ->where('articles.status', ArticleStatus::Published->value)
+                ->where('articles.edit_request_status', ArticleEditRequestStatus::Pending->value),
+            'approved', 'rejected' => $query->where('articles.edit_request_status', $filter),
+            default => null,
+        };
     }
 
     /**

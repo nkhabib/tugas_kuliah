@@ -25,7 +25,11 @@
             <span>{{ $label }}</span>
         </span>
         @if ($badge)
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-medium ui-subtle bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+            <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums {{ $active
+                ? 'bg-white/20 text-white'
+                : (is_numeric($badge)
+                    ? 'bg-amber-500/20 text-amber-800 dark:bg-amber-500/25 dark:text-amber-300'
+                    : 'ui-subtle bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300') }}">
                 {{ $badge }}
             </span>
         @endif

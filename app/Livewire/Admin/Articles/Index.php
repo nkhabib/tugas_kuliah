@@ -4,6 +4,7 @@ namespace App\Livewire\Admin\Articles;
 
 use App\Enums\ArticleStatus;
 use App\Enums\UserPermission;
+use App\Livewire\Admin\Articles\Concerns\ManagesEditRequests;
 use App\Livewire\Concerns\HandlesActionErrors;
 use App\Models\Article;
 use App\Models\User;
@@ -22,7 +23,7 @@ use Livewire\WithPagination;
 #[Title('Berita & Artikel')]
 class Index extends Component
 {
-    use HandlesActionErrors, WithPagination;
+    use HandlesActionErrors, ManagesEditRequests, WithPagination;
 
     private const SORTABLE_COLUMNS = [
         'title',
@@ -51,6 +52,9 @@ class Index extends Component
 
     #[Url(as: 'trash', except: '')]
     public string $trashFilter = '';
+
+    #[Url(as: 'edit_req', except: '')]
+    public string $editRequestFilter = '';
 
     #[Url(as: 'sort', except: '')]
     public string $sortBy = '';
@@ -124,6 +128,24 @@ class Index extends Component
 
     public function updatingTrashFilter(): void
     {
+        $this->clearSelection();
+        $this->resetPage();
+    }
+
+    public function updatingEditRequestFilter(): void
+    {
+        $this->clearSelection();
+        $this->resetPage();
+    }
+
+    /**
+     * Toggle quick filter for all active articles waiting for admin review.
+     */
+    public function togglePendingEditRequestFilter(): void
+    {
+        $this->ensureAuthorized();
+        $this->trashFilter = '';
+        $this->editRequestFilter = $this->editRequestFilter === 'any_pending' ? '' : 'any_pending';
         $this->clearSelection();
         $this->resetPage();
     }
@@ -208,6 +230,7 @@ class Index extends Component
             'authorFilter',
             'featuredFilter',
             'trashFilter',
+            'editRequestFilter',
             'sortBy',
             'sortDir',
         ]);
@@ -418,6 +441,7 @@ class Index extends Component
             || $effectiveAuthorFilter !== ''
             || $this->featuredFilter !== ''
             || $this->trashFilter !== ''
+            || $this->editRequestFilter !== ''
             || $this->sortBy !== '';
 
         return view('livewire.admin.articles.index', [
@@ -454,12 +478,21 @@ class Index extends Component
                 'category_id' => $this->categoryFilter,
                 'author_id' => $canViewAll ? $this->authorFilter : '',
                 'featured' => $this->featuredFilter,
+                'edit_request' => $this->editRequestFilter,
                 'trash' => $this->trashFilter,
                 'sort_by' => $this->sortBy,
                 'sort_dir' => $this->sortDir,
             ],
             perPage: $this->perPage,
         );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    protected function resolveEditRequestActor(): User
+    {
+        return $this->ensureAuthorized();
     }
 
     /**

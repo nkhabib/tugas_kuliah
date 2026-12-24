@@ -19,6 +19,44 @@
         <x-alert type="error" :message="$errorMessage" />
     @endif
 
+    @if ($stats['pending_requests_total'] > 0 && ($canBulkPublish || ! $canViewAll))
+        @php
+            $pendingBreakdown = array_values(array_filter([
+                $stats['pending_publish_count'] > 0 ? number_format($stats['pending_publish_count']).' publish' : null,
+                $stats['pending_edit_count'] > 0 ? number_format($stats['pending_edit_count']).' edit' : null,
+                $stats['pending_unpublish_count'] > 0 ? number_format($stats['pending_unpublish_count']).' unpublish' : null,
+                $stats['pending_delete_count'] > 0 ? number_format($stats['pending_delete_count']).' hapus' : null,
+            ]));
+        @endphp
+        <div
+            class="ui-subtle flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50/90 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
+            role="status"
+        >
+            <div class="flex items-center gap-2.5 min-w-0">
+                <x-admin.icon name="clock" class="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                    Ada <strong>{{ number_format($stats['pending_requests_total']) }}</strong> pengajuan artikel menunggu persetujuan admin
+                    @if ($pendingBreakdown !== [])
+                        <span class="text-amber-800/90 dark:text-amber-300/90">({{ implode(', ', $pendingBreakdown) }})</span>.
+                    @else
+                        .
+                    @endif
+                </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <x-button type="button" variant="secondary" class="!px-3 !py-1.5 !text-xs whitespace-nowrap" wire:click="togglePendingEditRequestFilter">
+                    {{ $editRequestFilter === 'any_pending' ? 'Tampilkan Semua' : 'Filter Pengajuan' }}
+                </x-button>
+                @if ($canBulkPublish)
+                    <a href="{{ route('admin.articles.reviews') }}" wire:navigate
+                        class="ui-btn-primary inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-indigo-600 dark:bg-indigo-500 px-3 py-1.5 text-xs font-medium text-slate-50 hover:bg-indigo-700 dark:hover:bg-indigo-400 transition cursor-pointer">
+                        Buka Review &amp; Terbit
+                    </a>
+                @endif
+            </div>
+        </div>
+    @endif
+
     <x-card title="Daftar Berita & Artikel" :subtitle="$canViewAll
         ? 'Menampilkan seluruh artikel portal sesuai hak akses Anda.'
         : 'Anda hanya dapat melihat dan mengelola artikel yang Anda buat sendiri.'">
@@ -32,68 +70,81 @@
             </x-slot:actions>
         @endif
 
-        <div class="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div class="min-w-0 flex-1">
-                <x-input name="search" type="search" aria-label="Cari artikel" wire:model.live.debounce.300ms="search"
-                    :placeholder="$canViewAll
-                        ? 'Cari judul, slug, ringkasan, atau penulis...'
-                        : 'Cari judul, slug, atau ringkasan...'" />
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2 lg:flex-nowrap">
-                <div class="w-full sm:w-36">
-                    <x-select name="statusFilter" aria-label="Filter status artikel" wire:model.live="statusFilter">
-                        <option value="">Semua Status</option>
-                        @foreach ($statuses as $status)
-                            <option value="{{ $status->value }}">{{ $status->label() }}</option>
-                        @endforeach
-                    </x-select>
+        <div class="mb-5 flex flex-col gap-3">
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+                <div class="min-w-0 flex-1">
+                    <x-input name="search" type="search" aria-label="Cari artikel" wire:model.live.debounce.300ms="search"
+                        :placeholder="$canViewAll
+                            ? 'Cari judul, slug, ringkasan, atau penulis...'
+                            : 'Cari judul, slug, atau ringkasan...'" />
                 </div>
 
-                <div class="w-full sm:w-40">
-                    <x-select name="categoryFilter" aria-label="Filter kategori artikel"
-                        wire:model.live="categoryFilter">
-                        <option value="">Semua Kategori</option>
-                        @foreach ($categories as $category)
-                            <option value="{{ $category->id }}">{{ $category->name }}</option>
-                        @endforeach
-                    </x-select>
-                </div>
-
-                @if ($canViewAll)
-                    <div class="w-full sm:w-40">
-                        <x-select name="authorFilter" aria-label="Filter penulis" wire:model.live="authorFilter">
-                            <option value="">Semua Penulis</option>
-                            @foreach ($authors as $author)
-                                <option wire:key="author-option-{{ $author->id }}" value="{{ $author->id }}">{{ $author->name }}</option>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="w-full sm:w-36">
+                        <x-select name="statusFilter" aria-label="Filter status artikel" wire:model.live="statusFilter">
+                            <option value="">Semua Status</option>
+                            @foreach ($statuses as $status)
+                                <option value="{{ $status->value }}">{{ $status->label() }}</option>
                             @endforeach
                         </x-select>
                     </div>
-                @endif
 
-                <div class="w-full sm:w-36">
-                    <x-select name="trashFilter" aria-label="Filter data aktif atau tempat sampah"
-                        wire:model.live="trashFilter">
-                        <option value="">Aktif</option>
-                        <option value="only">Tempat Sampah</option>
-                    </x-select>
+                    <div class="w-full sm:w-44">
+                        <x-select name="editRequestFilter" aria-label="Filter pengajuan artikel" wire:model.live="editRequestFilter">
+                            <option value="">Semua Pengajuan</option>
+                            <option value="any_pending">Semua Menunggu Review</option>
+                            <option value="publish">Ajukan Publish</option>
+                            <option value="edit">Ajukan Edit</option>
+                            <option value="unpublish">Ajukan Unpublish</option>
+                            <option value="delete">Ajukan Hapus</option>
+                        </x-select>
+                    </div>
+
+                    <div class="w-full sm:w-40">
+                        <x-select name="categoryFilter" aria-label="Filter kategori artikel"
+                            wire:model.live="categoryFilter">
+                            <option value="">Semua Kategori</option>
+                            @foreach ($categories as $category)
+                                <option value="{{ $category->id }}">{{ $category->name }}</option>
+                            @endforeach
+                        </x-select>
+                    </div>
+
+                    @if ($canViewAll)
+                        <div class="w-full sm:w-40">
+                            <x-select name="authorFilter" aria-label="Filter penulis" wire:model.live="authorFilter">
+                                <option value="">Semua Penulis</option>
+                                @foreach ($authors as $author)
+                                    <option wire:key="author-option-{{ $author->id }}" value="{{ $author->id }}">{{ $author->name }}</option>
+                                @endforeach
+                            </x-select>
+                        </div>
+                    @endif
+
+                    <div class="w-full sm:w-36">
+                        <x-select name="trashFilter" aria-label="Filter data aktif atau tempat sampah"
+                            wire:model.live="trashFilter">
+                            <option value="">Aktif</option>
+                            <option value="only">Tempat Sampah</option>
+                        </x-select>
+                    </div>
+
+                    <div class="w-full sm:w-28">
+                        <x-select name="perPage" aria-label="Jumlah baris per halaman" wire:model.live="perPage">
+                            <option value="10">10 / hal</option>
+                            <option value="15">15 / hal</option>
+                            <option value="25">25 / hal</option>
+                            <option value="50">50 / hal</option>
+                        </x-select>
+                    </div>
+
+                    @if ($hasActiveFilters)
+                        <x-button type="button" variant="secondary" class="px-3 py-2 text-xs whitespace-nowrap"
+                            wire:click="resetFilters">
+                            Reset
+                        </x-button>
+                    @endif
                 </div>
-
-                <div class="w-full sm:w-28">
-                    <x-select name="perPage" aria-label="Jumlah baris per halaman" wire:model.live="perPage">
-                        <option value="10">10 / hal</option>
-                        <option value="15">15 / hal</option>
-                        <option value="25">25 / hal</option>
-                        <option value="50">50 / hal</option>
-                    </x-select>
-                </div>
-
-                @if ($hasActiveFilters)
-                    <x-button type="button" variant="secondary" class="px-3 py-2 text-xs whitespace-nowrap"
-                        wire:click="resetFilters">
-                        Reset
-                    </x-button>
-                @endif
             </div>
         </div>
 
@@ -235,6 +286,13 @@
                                 $canDelete = $actor->can('delete', $article);
                                 $canRestore = $actor->can('restore', $article);
                                 $canForceDelete = $actor->can('forceDelete', $article);
+                                $canRequestEdit = $actor->can('requestEdit', $article);
+                                $canRequestEditType = $actor->can('requestEdit', [$article, \App\Enums\ArticleRequestType::Edit]);
+                                $canRequestUnpublishType = $actor->can('requestEdit', [$article, \App\Enums\ArticleRequestType::Unpublish]);
+                                $canRequestDeleteType = $actor->can('requestEdit', [$article, \App\Enums\ArticleRequestType::Delete]);
+                                $canCancelRequestEdit = $actor->can('cancelRequestEdit', $article);
+                                $canReviewEditRequest = $actor->can('reviewEditRequest', $article);
+                                $requestType = $article->effectiveRequestType();
                                 $isTrashed = $article->trashed();
                             @endphp
                             <tr wire:key="article-row-{{ $article->id }}"
@@ -308,9 +366,24 @@
                                     @if ($isTrashed)
                                         <x-badge variant="danger">Di Sampah</x-badge>
                                     @else
-                                        <x-badge :variant="$article->status->badgeVariant()">
-                                            {{ $article->status->label() }}
-                                        </x-badge>
+                                        <div class="flex flex-col items-start gap-1">
+                                            <x-badge :variant="$article->status->badgeVariant()">
+                                                {{ $article->status->label() }}
+                                            </x-badge>
+                                            @if ($article->edit_request_status === \App\Enums\ArticleEditRequestStatus::Pending && $article->status === \App\Enums\ArticleStatus::Published)
+                                                <x-badge variant="warning" class="!px-2 !py-0.5 !text-[10px]">
+                                                    {{ $requestType->pendingBadge() }}
+                                                </x-badge>
+                                            @elseif ($article->edit_request_status === \App\Enums\ArticleEditRequestStatus::Rejected && $article->status === \App\Enums\ArticleStatus::Published)
+                                                <x-badge variant="danger" class="!px-2 !py-0.5 !text-[10px]">
+                                                    {{ $requestType->rejectedBadge() }}
+                                                </x-badge>
+                                            @elseif ($article->edit_request_status === \App\Enums\ArticleEditRequestStatus::Approved && $article->status !== \App\Enums\ArticleStatus::Published)
+                                                <x-badge variant="success" class="!px-2 !py-0.5 !text-[10px]">
+                                                    {{ $requestType->approvedBadge() }}
+                                                </x-badge>
+                                            @endif
+                                        </div>
                                     @endif
                                 </td>
 
@@ -333,6 +406,53 @@
                                         @if ($canUpdate && !$isTrashed)
                                             <x-action-button icon="pencil" variant="edit" label="Edit artikel"
                                                 :href="route('admin.articles.edit', ['article' => $article->id])" wire:key="article-edit-{{ $article->id }}" />
+                                        @endif
+
+                                        @if ($canReviewEditRequest && !$isTrashed)
+                                            <x-action-button icon="clock" variant="edit"
+                                                :label="$requestType->reviewLabel()"
+                                                wire:key="article-review-edit-{{ $article->id }}"
+                                                wire:click="openReviewEditRequestModal({{ $article->id }})"
+                                                wire:loading.attr="disabled"
+                                                wire:target="openReviewEditRequestModal({{ $article->id }})" />
+                                        @elseif ($canRequestEdit && !$isTrashed)
+                                            @if ($canRequestEditType)
+                                                <x-action-button icon="pencil" variant="neutral"
+                                                    label="Ajukan Edit ke Admin"
+                                                    wire:key="article-request-edit-{{ $article->id }}"
+                                                    wire:click="openEditRequestModal({{ $article->id }}, 'edit')"
+                                                    wire:loading.attr="disabled"
+                                                    wire:target="openEditRequestModal({{ $article->id }}, 'edit')" />
+                                            @endif
+                                            @if ($canRequestUnpublishType)
+                                                <x-action-button icon="ban" variant="deactivate"
+                                                    label="Ajukan Unpublish ke Admin"
+                                                    wire:key="article-request-unpublish-{{ $article->id }}"
+                                                    wire:click="openEditRequestModal({{ $article->id }}, 'unpublish')"
+                                                    wire:loading.attr="disabled"
+                                                    wire:target="openEditRequestModal({{ $article->id }}, 'unpublish')" />
+                                            @endif
+                                            @if ($canRequestDeleteType)
+                                                <x-action-button icon="trash" variant="danger"
+                                                    label="Ajukan Hapus ke Admin"
+                                                    wire:key="article-request-delete-{{ $article->id }}"
+                                                    wire:click="openEditRequestModal({{ $article->id }}, 'delete')"
+                                                    wire:loading.attr="disabled"
+                                                    wire:target="openEditRequestModal({{ $article->id }}, 'delete')" />
+                                            @endif
+                                        @elseif ($canCancelRequestEdit && !$isTrashed)
+                                            <x-action-button icon="ban" variant="deactivate"
+                                                :label="$requestType->cancelLabel()"
+                                                wire:key="article-cancel-request-edit-{{ $article->id }}"
+                                                :data-confirm-title="$requestType->cancelLabel().'?'" :data-confirm-text="'Pengajuan ' .
+                                                    $requestType->label() .
+                                                    ' untuk ' .
+                                                    $article->title .
+                                                    ' akan dibatalkan.'"
+                                                data-confirm-button="Ya, Batalkan"
+                                                x-on:click="if (window.confirmLivewireAction) { window.confirmLivewireAction($wire, 'cancelRequestEdit', {{ $article->id }}, { title: $el.dataset.confirmTitle, text: $el.dataset.confirmText, icon: 'warning', confirmText: $el.dataset.confirmButton, confirmColor: '#d97706' }); } else if (window.confirm($el.dataset.confirmText)) { $wire.cancelRequestEdit({{ $article->id }}); }"
+                                                wire:loading.attr="disabled"
+                                                wire:target="cancelRequestEdit({{ $article->id }})" />
                                         @endif
 
                                         @if ($canPublish && !$isTrashed && $article->status !== \App\Enums\ArticleStatus::Published)
@@ -447,4 +567,6 @@
             </div>
         </x-slot:footer>
     </x-card>
+
+    @include('livewire.admin.articles._edit-request-modals')
 </div>

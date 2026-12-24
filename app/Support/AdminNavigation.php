@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\UserPermission;
 use App\Models\User;
+use App\Services\Article\ArticleContract;
 
 class AdminNavigation
 {
@@ -64,13 +65,17 @@ class AdminNavigation
                         'icon' => 'tag',
                         'badge' => null,
                     ] : null,
-                    $user->can(UserPermission::PublishArticles->value) ? [
-                        'label' => 'Review & Terbit',
-                        'route' => null,
-                        'active' => false,
-                        'icon' => 'check',
-                        'badge' => 'Soon',
-                    ] : null,
+                    $user->can(UserPermission::PublishArticles->value) ? (static function () use ($user): array {
+                        $pendingReviewCount = app(ArticleContract::class)->countPendingReviewQueue($user);
+
+                        return [
+                            'label' => 'Review & Terbit',
+                            'route' => 'admin.articles.reviews',
+                            'active' => request()->routeIs('admin.articles.reviews'),
+                            'icon' => 'check',
+                            'badge' => $pendingReviewCount > 0 ? (string) $pendingReviewCount : null,
+                        ];
+                    })() : null,
                 ])),
             ],
         ];

@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ArticleEditRequestStatus;
+use App\Enums\ArticleRequestType;
 use App\Enums\ArticleStatus;
+use App\Enums\UserPermission;
+use App\Livewire\Admin\ActivityLogs;
 use App\Livewire\Admin\Articles\Edit as ArticleEdit;
 use App\Livewire\Admin\Articles\Index as ArticleIndex;
 use App\Livewire\Admin\Articles\Show as ArticleShow;
@@ -16,6 +20,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Activitylog\Models\Activity;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class ArticleActionsTest extends TestCase
@@ -529,5 +535,455 @@ class ArticleActionsTest extends TestCase
             ->set('selectedIds', [(string) $otherDraft->id])
             ->call('bulkCancelRequestPublish')
             ->assertForbidden();
+    }
+
+    public function test_creator_cannot_edit_published_article_until_admin_approves_edit_request(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        $admin = User::factory()->admin()->create(['name' => 'Admin Reviewer']);
+        $editor = User::factory()->editor()->create(['name' => 'Editor Bebas']);
+        $creator = User::factory()->creator()->create(['name' => 'Creator Penulis']);
+        $otherCreator = User::factory()->creator()->create(['name' => 'Creator Lain']);
+        $category = Category::factory()->create(['is_active' => true]);
+
+        $article = Article::factory()->for($creator, 'author')->published()->create([
+            'title' => 'Artikel Sudah Terbit',
+        ]);
+        $article->categories()->sync([$category->id]);
+
+        // 1. Creator is blocked from editing published article via route, Livewire, and service
+        $this->actingAs($creator);
+        $this->get(route('admin.articles.edit', ['article' => $article->id]))->assertForbidden();
+        Livewire::test(ArticleEdit::class, ['article' => $article->id])->assertForbidden();
+
+        try {
+            app(ArticleContract::class)->update($creator, $article, [
+                'title' => 'Bypass Edit Langsung',
+                'content' => 'Konten bypass.',
+                'category_ids' => [$category->id],
+            ]);
+            $this->fail('Expected creator update on published article to throw InvalidArgumentException.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('izin edit', $exception->getMessage());
+        }
+
+        // Show & Index hide direct edit and delete and show "Ajukan Edit ke Admin"
+        $indexResponse = $this->get(route('admin.articles.index'))
+            ->assertOk()
+            ->assertSee('Ajukan Edit ke Admin')
+            ->assertDontSee('Edit artikel')
+            ->assertDontSee('Hapus artikel');
+        $this->assertStringNotContainsStringIgnoringCase('laravel', $indexResponse->getContent());
+
+        $showResponse = $this->get(route('admin.articles.show', ['article' => $article->id]))
+            ->assertOk()
+            ->assertSee('Ajukan Edit ke Admin')
+            ->assertSee('Edit &amp; Hapus Terkunci (Terbit)', false);
+        $this->assertStringNotContainsStringIgnoringCase('laravel', $showResponse->getContent());
+
+        // Editor and Admin can still edit published articles directly
+        $this->actingAs($editor)->get(route('admin.articles.edit', ['article' => $article->id]))->assertOk();
+        $this->actingAs($admin)->get(route('admin.articles.edit', ['article' => $article->id]))->assertOk();
+
+        // Other creator cannot submit edit request for someone else's article
+        $this->actingAs($otherCreator);
+        Livewire::test(ArticleIndex::class)
+            ->call('openEditRequestModal', $article->id)
+            ->assertForbidden();
+
+        // 2. Creator submits edit request, then cancels it
+        $this->actingAs($creator);
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('openEditRequestModal', $article->id)
+            ->set('editRequestReason', 'Salah ketik di paragraf awal.')
+            ->call('submitEditRequest')
+            ->assertHasNoErrors()
+            ->assertDispatched('swal-notify');
+
+        $article->refresh();
+        $this->assertSame(ArticleStatus::Published, $article->status);
+        $this->assertSame(ArticleEditRequestStatus::Pending, $article->edit_request_status);
+        $this->assertSame('Salah ketik di paragraf awal.', $article->edit_request_reason);
+        $this->assertSame($creator->id, $article->edit_requested_by);
+        $this->assertDatabaseHas('activity_log', [
+            'log_name' => 'articles',
+            'event' => 'edit_requested',
+            'subject_id' => $article->id,
+        ]);
+
+        // Creator cancels request
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->assertSee('Batal Ajukan Edit')
+            ->call('cancelRequestEdit', $article->id)
+            ->assertDispatched('swal-notify');
+
+        $article->refresh();
+        $this->assertNull($article->edit_request_status);
+        $this->assertDatabaseHas('activity_log', [
+            'log_name' => 'articles',
+            'event' => 'edit_request_cancelled',
+            'subject_id' => $article->id,
+        ]);
+
+        // Creator submits again
+        Livewire::test(ArticleIndex::class)
+            ->call('openEditRequestModal', $article->id)
+            ->set('editRequestReason', 'Perbarui data statistik terbaru.')
+            ->call('submitEditRequest')
+            ->assertHasNoErrors();
+
+        // Creator cannot approve their own request
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('approveEditRequest', $article->id)
+            ->assertForbidden();
+
+        // 3. Admin sees pending edit request filter and rejects first with note
+        $this->actingAs($admin);
+        Livewire::test(ArticleIndex::class)
+            ->assertSee('Filter Pengajuan')
+            ->assertSee('Menunggu Izin Edit')
+            ->call('togglePendingEditRequestFilter')
+            ->assertSet('editRequestFilter', 'any_pending')
+            ->assertSee('Artikel Sudah Terbit')
+            ->call('openReviewEditRequestModal', $article->id)
+            ->set('reviewRejectionReason', 'Sedang menjadi artikel sorotan hari ini.')
+            ->call('rejectEditRequest')
+            ->assertHasNoErrors()
+            ->assertDispatched('swal-notify');
+
+        $article->refresh();
+        $this->assertSame(ArticleStatus::Published, $article->status);
+        $this->assertSame(ArticleEditRequestStatus::Rejected, $article->edit_request_status);
+        $this->assertSame('Sedang menjadi artikel sorotan hari ini.', $article->edit_request_rejection_reason);
+        $this->assertDatabaseHas('activity_log', [
+            'log_name' => 'articles',
+            'event' => 'edit_request_rejected',
+            'subject_id' => $article->id,
+        ]);
+
+        // 4. Creator sees rejection notice and re-submits; Admin approves
+        $this->actingAs($creator);
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->assertSee('Sedang menjadi artikel sorotan hari ini.')
+            ->assertSee('Ajukan Edit Lagi')
+            ->call('openEditRequestModal', $article->id)
+            ->set('editRequestReason', 'Perbaikan mendesak pada angka laporan.')
+            ->call('submitEditRequest')
+            ->assertHasNoErrors();
+
+        $this->actingAs($admin);
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->assertSee('Perbaikan mendesak pada angka laporan.')
+            ->call('approveEditRequest', $article->id)
+            ->assertDispatched('swal-notify');
+
+        $article->refresh();
+        $this->assertSame(ArticleStatus::Draft, $article->status);
+        $this->assertNull($article->published_at);
+        $this->assertSame(ArticleEditRequestStatus::Approved, $article->edit_request_status);
+        $this->assertSame($admin->id, $article->edit_request_reviewed_by);
+        $this->assertDatabaseHas('activity_log', [
+            'log_name' => 'articles',
+            'event' => 'edit_request_approved',
+            'subject_id' => $article->id,
+        ]);
+
+        // 5. Creator can now edit, save, and request publish again
+        $this->actingAs($creator);
+        $this->get(route('admin.articles.edit', ['article' => $article->id]))->assertOk();
+
+        Livewire::test(ArticleEdit::class, ['article' => $article->id])
+            ->set('title', 'Artikel Sudah Terbit (Revisi)')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertDispatched('swal-notify');
+
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->assertSee('Izin edit telah disetujui admin')
+            ->call('requestPublish')
+            ->assertDispatched('swal-notify');
+
+        $this->assertSame(ArticleStatus::PendingReview, $article->fresh()->status);
+
+        // 6. Admin re-publishes -> edit request state resets cleanly and creator is locked again
+        $this->actingAs($admin);
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('publishNow')
+            ->assertDispatched('swal-notify');
+
+        $article->refresh();
+        $this->assertSame(ArticleStatus::Published, $article->status);
+        $this->assertNotNull($article->published_at);
+        $this->assertNull($article->edit_request_status);
+        $this->assertNull($article->edit_request_reason);
+        $this->assertNull($article->edit_requested_by);
+
+        $this->actingAs($creator);
+        $this->get(route('admin.articles.edit', ['article' => $article->id]))->assertForbidden();
+
+        // 7. ActivityLogs renders Indonesian labels for the new events
+        $activityLogs = new ActivityLogs;
+        $this->assertSame('Ajukan Edit', $activityLogs->eventLabel('edit_requested'));
+        $this->assertSame('Batal Ajukan Edit', $activityLogs->eventLabel('edit_request_cancelled'));
+        $this->assertSame('Izin Edit Disetujui', $activityLogs->eventLabel('edit_request_approved'));
+        $this->assertSame('Izin Edit Ditolak', $activityLogs->eventLabel('edit_request_rejected'));
+    }
+
+    public function test_only_admin_can_delete_published_articles_while_creator_can_delete_own_draft(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        $admin = User::factory()->admin()->create();
+        $creator = User::factory()->creator()->create();
+
+        $published = Article::factory()->for($creator, 'author')->published()->create([
+            'title' => 'Artikel Terbit Terkunci Hapus',
+        ]);
+        $draft = Article::factory()->for($creator, 'author')->create([
+            'title' => 'Artikel Draft Boleh Hapus',
+            'status' => ArticleStatus::Draft,
+        ]);
+
+        // Creator cannot delete published article via Index, Show, or Service
+        $this->actingAs($creator);
+        Livewire::test(ArticleIndex::class)
+            ->call('deleteArticle', $published->id)
+            ->assertForbidden();
+
+        Livewire::test(ArticleShow::class, ['article' => $published->id])
+            ->call('deleteArticle')
+            ->assertForbidden();
+
+        try {
+            app(ArticleContract::class)->delete($creator, $published);
+            $this->fail('Expected creator delete on published article to throw InvalidArgumentException.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('admin', $exception->getMessage());
+        }
+
+        // Creator bulk-deleting only published article does not delete it
+        Livewire::test(ArticleIndex::class)
+            ->set('selectedIds', [(string) $published->id])
+            ->call('bulkDelete')
+            ->assertDispatched('swal-notify');
+        $this->assertFalse($published->fresh()->trashed());
+
+        // Creator bulk-deleting mixed selection deletes only own draft, keeps published active
+        Livewire::test(ArticleIndex::class)
+            ->set('selectedIds', [(string) $published->id, (string) $draft->id])
+            ->call('bulkDelete')
+            ->assertDispatched('swal-notify');
+
+        $this->assertFalse($published->fresh()->trashed());
+        $this->assertSoftDeleted('articles', ['id' => $draft->id]);
+
+        // Even if a published article were already trashed, creator cannot restore or force-delete it
+        $published->delete();
+        Livewire::test(ArticleShow::class, ['article' => $published->id])
+            ->call('restoreArticle')
+            ->assertForbidden();
+        Livewire::test(ArticleShow::class, ['article' => $published->id])
+            ->call('forceDeleteArticle')
+            ->assertForbidden();
+
+        // Admin can restore, delete, and force-delete the published article
+        $this->actingAs($admin);
+        Livewire::test(ArticleShow::class, ['article' => $published->id])
+            ->call('restoreArticle')
+            ->assertDispatched('swal-notify');
+        $this->assertFalse($published->fresh()->trashed());
+
+        Livewire::test(ArticleIndex::class)
+            ->call('deleteArticle', $published->id)
+            ->assertDispatched('swal-notify');
+        $this->assertSoftDeleted('articles', ['id' => $published->id]);
+    }
+
+    public function test_creator_can_request_unpublish_and_delete_for_published_articles_and_admin_reviews(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        $admin = User::factory()->admin()->create();
+        $creator = User::factory()->creator()->create();
+
+        $article = Article::factory()->for($creator, 'author')->published()->create([
+            'title' => 'Artikel Ajuan Unpublish Hapus',
+        ]);
+
+        // Creator sees all three request buttons on Index and Show
+        $this->actingAs($creator);
+        $this->get(route('admin.articles.index'))
+            ->assertOk()
+            ->assertSee('Ajukan Edit ke Admin')
+            ->assertSee('Ajukan Unpublish ke Admin')
+            ->assertSee('Ajukan Hapus ke Admin');
+
+        $this->get(route('admin.articles.show', ['article' => $article->id]))
+            ->assertOk()
+            ->assertSee('Ajukan Edit ke Admin')
+            ->assertSee('Ajukan Unpublish')
+            ->assertSee('Ajukan Hapus');
+
+        // 1. Creator submits Unpublish request, cancels, re-submits, and Admin approves -> reverts to Draft
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('openEditRequestModal', $article->id, ArticleRequestType::Unpublish->value)
+            ->set('editRequestReason', 'Informasi acara sudah berakhir.')
+            ->call('submitEditRequest')
+            ->assertHasNoErrors()
+            ->assertDispatched('swal-notify');
+
+        $article->refresh();
+        $this->assertSame(ArticleStatus::Published, $article->status);
+        $this->assertSame(ArticleRequestType::Unpublish, $article->edit_request_type);
+        $this->assertDatabaseHas('activity_log', [
+            'log_name' => 'articles',
+            'event' => 'unpublish_requested',
+            'subject_id' => $article->id,
+        ]);
+
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->assertSee('Batal Ajukan Unpublish')
+            ->call('cancelRequestEdit', $article->id)
+            ->assertDispatched('swal-notify');
+        $this->assertDatabaseHas('activity_log', [
+            'log_name' => 'articles',
+            'event' => 'unpublish_request_cancelled',
+            'subject_id' => $article->id,
+        ]);
+
+        Livewire::test(ArticleIndex::class)
+            ->call('openEditRequestModal', $article->id, ArticleRequestType::Unpublish->value)
+            ->set('editRequestReason', 'Mohon ditarik dari publikasi.')
+            ->call('submitEditRequest')
+            ->assertHasNoErrors();
+
+        $this->actingAs($admin);
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->assertSee('Setujui Unpublish')
+            ->call('approveEditRequest', $article->id)
+            ->assertDispatched('swal-notify');
+
+        $article->refresh();
+        $this->assertSame(ArticleStatus::Draft, $article->status);
+        $this->assertNull($article->published_at);
+        $this->assertSame(ArticleRequestType::Unpublish, $article->edit_request_type);
+        $this->assertSame(ArticleEditRequestStatus::Approved, $article->edit_request_status);
+        $this->assertDatabaseHas('activity_log', [
+            'log_name' => 'articles',
+            'event' => 'unpublish_request_approved',
+            'subject_id' => $article->id,
+        ]);
+
+        $this->actingAs($creator);
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->assertSee('Pengajuan unpublish telah disetujui admin');
+
+        // 2. Admin re-publishes -> Creator submits Delete request -> Admin rejects -> Creator re-submits -> Admin approves -> soft deleted
+        $this->actingAs($admin);
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('publishNow')
+            ->assertDispatched('swal-notify');
+
+        $this->actingAs($creator);
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('openEditRequestModal', $article->id, ArticleRequestType::Delete->value)
+            ->set('editRequestReason', 'Artikel duplikat dengan versi baru.')
+            ->call('submitEditRequest')
+            ->assertHasNoErrors();
+
+        $article->refresh();
+        $this->assertSame(ArticleStatus::Published, $article->status);
+        $this->assertSame(ArticleRequestType::Delete, $article->edit_request_type);
+        $this->assertDatabaseHas('activity_log', [
+            'log_name' => 'articles',
+            'event' => 'delete_requested',
+            'subject_id' => $article->id,
+        ]);
+
+        $this->actingAs($admin);
+        Livewire::test(ArticleIndex::class)
+            ->assertSee('Menunggu Hapus')
+            ->call('openReviewEditRequestModal', $article->id)
+            ->set('reviewRejectionReason', 'Masih menerima trafik tinggi.')
+            ->call('rejectEditRequest')
+            ->assertHasNoErrors();
+
+        $article->refresh();
+        $this->assertFalse($article->trashed());
+        $this->assertSame(ArticleEditRequestStatus::Rejected, $article->edit_request_status);
+        $this->assertDatabaseHas('activity_log', [
+            'log_name' => 'articles',
+            'event' => 'delete_request_rejected',
+            'subject_id' => $article->id,
+        ]);
+
+        $this->actingAs($creator);
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->assertSee('Masih menerima trafik tinggi.')
+            ->call('openEditRequestModal', $article->id, ArticleRequestType::Delete->value)
+            ->set('editRequestReason', 'Sudah dipastikan duplikat.')
+            ->call('submitEditRequest')
+            ->assertHasNoErrors();
+
+        $this->actingAs($admin);
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->assertSee('Setujui Hapus')
+            ->call('approveEditRequest', $article->id)
+            ->assertDispatched('swal-notify');
+
+        $this->assertSoftDeleted('articles', ['id' => $article->id]);
+        $this->assertDatabaseHas('activity_log', [
+            'log_name' => 'articles',
+            'event' => 'delete_request_approved',
+            'subject_id' => $article->id,
+        ]);
+
+        // Activity log labels cover all request types cleanly
+        $activityLogs = new ActivityLogs;
+        $this->assertSame('Ajukan Unpublish', $activityLogs->eventLabel('unpublish_requested'));
+        $this->assertSame('Batal Ajukan Unpublish', $activityLogs->eventLabel('unpublish_request_cancelled'));
+        $this->assertSame('Unpublish Disetujui', $activityLogs->eventLabel('unpublish_request_approved'));
+        $this->assertSame('Unpublish Ditolak', $activityLogs->eventLabel('unpublish_request_rejected'));
+        $this->assertSame('Ajukan Hapus', $activityLogs->eventLabel('delete_requested'));
+        $this->assertSame('Batal Ajukan Hapus', $activityLogs->eventLabel('delete_request_cancelled'));
+        $this->assertSame('Hapus Disetujui', $activityLogs->eventLabel('delete_request_approved'));
+        $this->assertSame('Hapus Ditolak', $activityLogs->eventLabel('delete_request_rejected'));
+    }
+
+    public function test_granular_request_permissions_control_edit_unpublish_and_delete_requests(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        $creator = User::factory()->creator()->create();
+        $article = Article::factory()->for($creator, 'author')->published()->create([
+            'title' => 'Artikel Uji Izin Granular',
+        ]);
+
+        // Creator can revoke only request_delete directly or via role permission change
+        $creatorRole = Role::findByName('creator', 'web');
+        $creatorRole->revokePermissionTo(UserPermission::RequestDeleteArticles->value);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->actingAs($creator);
+
+        $this->get(route('admin.articles.show', ['article' => $article->id]))
+            ->assertOk()
+            ->assertSee('Ajukan Edit ke Admin')
+            ->assertSee('Ajukan Unpublish')
+            ->assertDontSee('Ajukan Hapus');
+
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('openEditRequestModal', $article->id, ArticleRequestType::Delete->value)
+            ->assertForbidden();
+
+        // Still allowed to open edit and unpublish modals
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('openEditRequestModal', $article->id, ArticleRequestType::Edit->value)
+            ->assertSet('editRequestType', ArticleRequestType::Edit->value);
+
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('openEditRequestModal', $article->id, ArticleRequestType::Unpublish->value)
+            ->assertSet('editRequestType', ArticleRequestType::Unpublish->value);
     }
 }
