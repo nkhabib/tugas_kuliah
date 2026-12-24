@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Articles;
 
 use App\Enums\ArticleEditRequestStatus;
+use App\Enums\ArticleRequestType;
 use App\Enums\ArticleStatus;
 use App\Livewire\Admin\Articles\Concerns\ManagesEditRequests;
 use App\Livewire\Concerns\HandlesActionErrors;
@@ -176,6 +177,9 @@ class Show extends Component
                 && ! $record->trashed(),
             'canPublish' => Gate::forUser($actor)->allows('publish', $record),
             'canRequestEdit' => Gate::forUser($actor)->allows('requestEdit', $record),
+            'canRequestEditType' => Gate::forUser($actor)->allows('requestEdit', [$record, ArticleRequestType::Edit]),
+            'canRequestUnpublishType' => Gate::forUser($actor)->allows('requestEdit', [$record, ArticleRequestType::Unpublish]),
+            'canRequestDeleteType' => Gate::forUser($actor)->allows('requestEdit', [$record, ArticleRequestType::Delete]),
             'canCancelRequestEdit' => Gate::forUser($actor)->allows('cancelRequestEdit', $record),
             'canReviewEditRequest' => Gate::forUser($actor)->allows('reviewEditRequest', $record),
             'isLockedPublishedForCreator' => ! Gate::forUser($actor)->allows('update', $record)

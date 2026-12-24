@@ -10,6 +10,7 @@ use App\Livewire\Admin\ActivityLogs;
 use App\Livewire\Admin\Articles\Create as ArticleCreate;
 use App\Livewire\Admin\Articles\Edit as ArticleEdit;
 use App\Livewire\Admin\Articles\Index as ArticleIndex;
+use App\Livewire\Admin\Articles\Reviews as ArticleReviews;
 use App\Livewire\Admin\Articles\Show as ArticleShow;
 use App\Livewire\Admin\Auth\Login;
 use App\Livewire\Admin\Auth\ResetPassword;
@@ -60,6 +61,10 @@ Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(f
 
         Route::middleware('permission:articles.create')->group(function (): void {
             Route::get('/articles/create', ArticleCreate::class)->name('articles.create');
+        });
+
+        Route::middleware('permission:articles.publish')->group(function (): void {
+            Route::get('/articles/reviews', ArticleReviews::class)->name('articles.reviews');
         });
 
         Route::middleware('permission:articles.edit')->group(function (): void {

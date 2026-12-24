@@ -35,9 +35,46 @@ interface ArticleContract
     /**
      * Compute article overview statistics scoped to what the given actor may view.
      *
-     * @return array{total_count: int, draft_count: int, published_count: int, featured_count: int, trashed_count: int, pending_edit_requests_count: int}
+     * @return array{
+     *     total_count: int,
+     *     draft_count: int,
+     *     published_count: int,
+     *     featured_count: int,
+     *     trashed_count: int,
+     *     pending_edit_requests_count: int,
+     *     pending_requests_total: int,
+     *     pending_publish_count: int,
+     *     pending_edit_count: int,
+     *     pending_unpublish_count: int,
+     *     pending_delete_count: int,
+     * }
      */
     public function getOverviewStatsForActor(User $actor): array;
+
+    /**
+     * Paginate all active articles currently waiting for admin review (publish, edit, unpublish, or delete).
+     *
+     * @param  array{
+     *     search?: string|null,
+     *     request_type?: string|null,
+     *     sort_by?: string|null,
+     *     sort_dir?: string|null,
+     * }  $filters
+     * @return LengthAwarePaginator<int, Article>
+     */
+    public function paginateReviewQueue(User $actor, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    /**
+     * Compute pending review queue counts grouped by request type (zeroed for actors without articles.publish).
+     *
+     * @return array{total_count: int, publish_count: int, edit_count: int, unpublish_count: int, delete_count: int}
+     */
+    public function getReviewQueueStats(User $actor): array;
+
+    /**
+     * Count total pending review items for sidebar badge display (zero for actors without articles.publish).
+     */
+    public function countPendingReviewQueue(User $actor): int;
 
     /**
      * Retrieve authors available for the listing filter dropdown (empty for actors without articles.view_all).
@@ -150,6 +187,11 @@ interface ArticleContract
      * Cancel a pending publication request and revert the article back to draft.
      */
     public function cancelRequestPublish(User $actor, Article $article): Article;
+
+    /**
+     * Reject a pending publication request as admin and return the article back to draft.
+     */
+    public function rejectPublishRequest(User $actor, Article $article, ?string $rejectionReason = null): Article;
 
     /**
      * Submit a request (edit, unpublish, or delete) to admin for a published article owned by a creator.

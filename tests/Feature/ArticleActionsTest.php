@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\ArticleEditRequestStatus;
 use App\Enums\ArticleRequestType;
 use App\Enums\ArticleStatus;
+use App\Enums\UserPermission;
 use App\Livewire\Admin\ActivityLogs;
 use App\Livewire\Admin\Articles\Edit as ArticleEdit;
 use App\Livewire\Admin\Articles\Index as ArticleIndex;
@@ -19,6 +20,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Activitylog\Models\Activity;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class ArticleActionsTest extends TestCase
@@ -641,7 +644,7 @@ class ArticleActionsTest extends TestCase
             ->assertSee('Filter Pengajuan')
             ->assertSee('Menunggu Izin Edit')
             ->call('togglePendingEditRequestFilter')
-            ->assertSet('editRequestFilter', 'pending')
+            ->assertSet('editRequestFilter', 'any_pending')
             ->assertSee('Artikel Sudah Terbit')
             ->call('openReviewEditRequestModal', $article->id)
             ->set('reviewRejectionReason', 'Sedang menjadi artikel sorotan hari ini.')
@@ -946,5 +949,41 @@ class ArticleActionsTest extends TestCase
         $this->assertSame('Batal Ajukan Hapus', $activityLogs->eventLabel('delete_request_cancelled'));
         $this->assertSame('Hapus Disetujui', $activityLogs->eventLabel('delete_request_approved'));
         $this->assertSame('Hapus Ditolak', $activityLogs->eventLabel('delete_request_rejected'));
+    }
+
+    public function test_granular_request_permissions_control_edit_unpublish_and_delete_requests(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        $creator = User::factory()->creator()->create();
+        $article = Article::factory()->for($creator, 'author')->published()->create([
+            'title' => 'Artikel Uji Izin Granular',
+        ]);
+
+        // Creator can revoke only request_delete directly or via role permission change
+        $creatorRole = Role::findByName('creator', 'web');
+        $creatorRole->revokePermissionTo(UserPermission::RequestDeleteArticles->value);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->actingAs($creator);
+
+        $this->get(route('admin.articles.show', ['article' => $article->id]))
+            ->assertOk()
+            ->assertSee('Ajukan Edit ke Admin')
+            ->assertSee('Ajukan Unpublish')
+            ->assertDontSee('Ajukan Hapus');
+
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('openEditRequestModal', $article->id, ArticleRequestType::Delete->value)
+            ->assertForbidden();
+
+        // Still allowed to open edit and unpublish modals
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('openEditRequestModal', $article->id, ArticleRequestType::Edit->value)
+            ->assertSet('editRequestType', ArticleRequestType::Edit->value);
+
+        Livewire::test(ArticleShow::class, ['article' => $article->id])
+            ->call('openEditRequestModal', $article->id, ArticleRequestType::Unpublish->value)
+            ->assertSet('editRequestType', ArticleRequestType::Unpublish->value);
     }
 }

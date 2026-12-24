@@ -44,33 +44,39 @@
                     Edit
                 </a>
             @elseif ($canRequestEdit)
-                <x-button
-                    type="button"
-                    variant="secondary"
-                    loadingTarget="openEditRequestModal({{ $article->id }}, 'edit')"
-                    wire:click="openEditRequestModal({{ $article->id }}, 'edit')"
-                >
-                    <x-admin.icon name="pencil" class="w-4 h-4" />
-                    {{ $hasRejectedEditNotice && $requestType === \App\Enums\ArticleRequestType::Edit ? 'Ajukan Edit Lagi' : 'Ajukan Edit ke Admin' }}
-                </x-button>
-                <x-button
-                    type="button"
-                    variant="secondary"
-                    loadingTarget="openEditRequestModal({{ $article->id }}, 'unpublish')"
-                    wire:click="openEditRequestModal({{ $article->id }}, 'unpublish')"
-                >
-                    <x-admin.icon name="ban" class="w-4 h-4" />
-                    Ajukan Unpublish
-                </x-button>
-                <x-button
-                    type="button"
-                    variant="danger"
-                    loadingTarget="openEditRequestModal({{ $article->id }}, 'delete')"
-                    wire:click="openEditRequestModal({{ $article->id }}, 'delete')"
-                >
-                    <x-admin.icon name="trash" class="w-4 h-4" />
-                    Ajukan Hapus
-                </x-button>
+                @if ($canRequestEditType)
+                    <x-button
+                        type="button"
+                        variant="secondary"
+                        loadingTarget="openEditRequestModal({{ $article->id }}, 'edit')"
+                        wire:click="openEditRequestModal({{ $article->id }}, 'edit')"
+                    >
+                        <x-admin.icon name="pencil" class="w-4 h-4" />
+                        {{ $hasRejectedEditNotice && $requestType === \App\Enums\ArticleRequestType::Edit ? 'Ajukan Edit Lagi' : 'Ajukan Edit ke Admin' }}
+                    </x-button>
+                @endif
+                @if ($canRequestUnpublishType)
+                    <x-button
+                        type="button"
+                        variant="secondary"
+                        loadingTarget="openEditRequestModal({{ $article->id }}, 'unpublish')"
+                        wire:click="openEditRequestModal({{ $article->id }}, 'unpublish')"
+                    >
+                        <x-admin.icon name="ban" class="w-4 h-4" />
+                        Ajukan Unpublish
+                    </x-button>
+                @endif
+                @if ($canRequestDeleteType)
+                    <x-button
+                        type="button"
+                        variant="danger"
+                        loadingTarget="openEditRequestModal({{ $article->id }}, 'delete')"
+                        wire:click="openEditRequestModal({{ $article->id }}, 'delete')"
+                    >
+                        <x-admin.icon name="trash" class="w-4 h-4" />
+                        Ajukan Hapus
+                    </x-button>
+                @endif
             @elseif ($canCancelRequestEdit)
                 <x-button
                     type="button"
@@ -280,9 +286,19 @@
             :message="'Pengajuan '.strtolower($requestType->label()).' ditolak'.($article->edit_request_rejection_reason ? ': '.$article->edit_request_rejection_reason : '.').' Anda dapat mengajukan ulang bila diperlukan.'"
         />
     @elseif ($isLockedPublishedForCreator)
+        @php
+            $allowedRequestLabels = array_values(array_filter([
+                $canRequestEditType ? 'Ajukan Edit' : null,
+                $canRequestUnpublishType ? 'Ajukan Unpublish' : null,
+                $canRequestDeleteType ? 'Ajukan Hapus' : null,
+            ]));
+            $lockedMessage = $allowedRequestLabels !== []
+                ? 'Artikel yang sudah berstatus Terbit tidak dapat diedit atau dihapus langsung. Gunakan tombol '.implode(', ', $allowedRequestLabels).' untuk meminta persetujuan admin.'
+                : 'Artikel yang sudah berstatus Terbit tidak dapat diedit atau dihapus langsung oleh akun Anda.';
+        @endphp
         <x-alert
             type="info"
-            message="Artikel yang sudah berstatus Terbit tidak dapat diedit atau dihapus langsung. Gunakan tombol Ajukan Edit, Ajukan Unpublish, atau Ajukan Hapus untuk meminta persetujuan admin."
+            :message="$lockedMessage"
         />
     @endif
 
@@ -426,7 +442,13 @@
                         <x-badge variant="neutral">Edit &amp; Hapus Terkunci (Terbit)</x-badge>
                     @endif
                     @if ($canRequestEdit)
-                        <x-badge variant="warning">Ajukan Edit / Unpublish / Hapus</x-badge>
+                        <x-badge variant="warning">
+                            {{ implode(' / ', array_filter([
+                                $canRequestEditType ? 'Ajukan Edit' : null,
+                                $canRequestUnpublishType ? 'Unpublish' : null,
+                                $canRequestDeleteType ? 'Hapus' : null,
+                            ])) }}
+                        </x-badge>
                     @endif
                     @if ($canReviewEditRequest)
                         <x-badge variant="warning">{{ $requestType->reviewLabel() }}</x-badge>

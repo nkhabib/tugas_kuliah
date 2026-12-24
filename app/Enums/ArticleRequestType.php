@@ -153,6 +153,18 @@ enum ArticleRequestType: string
     }
 
     /**
+     * Get the Spatie permission required to submit or cancel this request type.
+     */
+    public function permission(): UserPermission
+    {
+        return match ($this) {
+            self::Edit => UserPermission::RequestEditArticles,
+            self::Unpublish => UserPermission::RequestUnpublishArticles,
+            self::Delete => UserPermission::RequestDeleteArticles,
+        };
+    }
+
+    /**
      * Get the activity log event key prefix for this request type.
      */
     public function eventPrefix(): string

@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\ArticleEditRequestStatus;
+use App\Enums\ArticleRequestType;
 use App\Enums\ArticleStatus;
 use App\Enums\UserPermission;
 use App\Models\Article;
@@ -60,25 +61,40 @@ class ArticlePolicy
     }
 
     /**
-     * Determine whether a scoped creator can request edit permission for their published article.
+     * Determine whether a scoped creator can request edit, unpublish, or delete for their published article.
      */
-    public function requestEdit(User $user, Article $article): bool
+    public function requestEdit(User $user, Article $article, ?ArticleRequestType $type = null): bool
     {
-        return $this->isCreatorScoped($user)
-            && $user->can(UserPermission::EditArticles->value)
-            && $this->canAccessRecord($user, $article)
-            && $article->status === ArticleStatus::Published
-            && ! $article->trashed()
-            && $article->edit_request_status !== ArticleEditRequestStatus::Pending;
+        if (
+            ! $this->isCreatorScoped($user)
+            || ! $this->canAccessRecord($user, $article)
+            || $article->status !== ArticleStatus::Published
+            || $article->trashed()
+            || $article->edit_request_status === ArticleEditRequestStatus::Pending
+        ) {
+            return false;
+        }
+
+        if ($type !== null) {
+            return $user->can($type->permission()->value);
+        }
+
+        foreach (ArticleRequestType::cases() as $case) {
+            if ($user->can($case->permission()->value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
-     * Determine whether a scoped creator can cancel their pending edit request.
+     * Determine whether a scoped creator can cancel their pending request.
      */
     public function cancelRequestEdit(User $user, Article $article): bool
     {
         return $this->isCreatorScoped($user)
-            && $user->can(UserPermission::EditArticles->value)
+            && $user->can($article->effectiveRequestType()->permission()->value)
             && $this->canAccessRecord($user, $article)
             && $article->status === ArticleStatus::Published
             && ! $article->trashed()

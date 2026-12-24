@@ -181,6 +181,7 @@ class ActivityLogs extends Component
             'unpublished' => 'Batal Terbit',
             'publish_requested' => 'Ajukan Publish',
             'publish_request_cancelled' => 'Batal Ajukan Publish',
+            'publish_rejected' => 'Pengajuan Publish Ditolak',
             'edit_requested' => 'Ajukan Edit',
             'edit_request_cancelled' => 'Batal Ajukan Edit',
             'edit_request_approved' => 'Izin Edit Disetujui',
@@ -207,7 +208,7 @@ class ActivityLogs extends Component
     {
         return match ($event) {
             'login', 'created', 'edit_request_approved', 'unpublish_request_approved', 'delete_request_approved' => 'success',
-            'login_failed', 'deleted', 'edit_request_rejected', 'unpublish_request_rejected', 'delete_request_rejected' => 'danger',
+            'login_failed', 'deleted', 'publish_rejected', 'edit_request_rejected', 'unpublish_request_rejected', 'delete_request_rejected' => 'danger',
             'logout', 'password_reset_requested', 'password_reset', 'password_updated', 'permissions_synced', 'access_updated', 'edit_requested', 'unpublish_requested', 'delete_requested' => 'accent',
             default => 'neutral',
         };

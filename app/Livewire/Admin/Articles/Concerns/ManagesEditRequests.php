@@ -38,7 +38,7 @@ trait ManagesEditRequests
     {
         $requestType = ArticleRequestType::tryFrom($type) ?? ArticleRequestType::Edit;
         $actor = $this->resolveEditRequestActor();
-        $article = $this->findAuthorizedEditRequestArticle($actor, $articleId, 'requestEdit');
+        $article = $this->findAuthorizedEditRequestArticle($actor, $articleId, 'requestEdit', $requestType);
 
         $this->resetValidation();
         $this->editRequestArticleId = $article->id;
@@ -56,7 +56,7 @@ trait ManagesEditRequests
 
         $requestType = ArticleRequestType::tryFrom($this->editRequestType) ?? ArticleRequestType::Edit;
         $actor = $this->resolveEditRequestActor();
-        $article = $this->findAuthorizedEditRequestArticle($actor, $this->editRequestArticleId, 'requestEdit');
+        $article = $this->findAuthorizedEditRequestArticle($actor, $this->editRequestArticleId, 'requestEdit', $requestType);
 
         $validated = $this->validate([
             'editRequestReason' => ['nullable', 'string', 'max:500'],
@@ -220,12 +220,13 @@ trait ManagesEditRequests
     /**
      * Retrieve the article and enforce the requested edit-request policy ability.
      */
-    private function findAuthorizedEditRequestArticle(User $actor, int $articleId, string $ability): Article
+    private function findAuthorizedEditRequestArticle(User $actor, int $articleId, string $ability, ?ArticleRequestType $type = null): Article
     {
         $article = $this->articleService->findByIdWithRelations($articleId);
 
         abort_if($article === null, 404);
-        abort_unless(Gate::forUser($actor)->allows($ability, $article), 403);
+        $arguments = $type !== null ? [$article, $type] : $article;
+        abort_unless(Gate::forUser($actor)->allows($ability, $arguments), 403);
 
         return $article;
     }

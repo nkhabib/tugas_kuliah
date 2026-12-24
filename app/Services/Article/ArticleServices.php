@@ -133,12 +133,8 @@ class ArticleServices implements ArticleContract
 
         $editRequest = Str::lower(trim((string) ($filters['edit_request'] ?? '')));
 
-        if (in_array($editRequest, ArticleEditRequestStatus::values(), true)) {
-            $query->where('edit_request_status', $editRequest);
-
-            if ($editRequest === ArticleEditRequestStatus::Pending->value) {
-                $query->where('status', ArticleStatus::Published->value);
-            }
+        if ($editRequest !== '') {
+            $this->applyRequestFilter($query, $editRequest);
         }
 
         $this->applySorting(
@@ -153,10 +149,136 @@ class ArticleServices implements ArticleContract
     /**
      * {@inheritDoc}
      */
+    public function paginateReviewQueue(User $actor, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        $query = Article::query()
+            ->with([
+                'author:id,name,email',
+                'categories:id,name,slug',
+                'editRequester:id,name,email',
+                'editReviewer:id,name,email',
+            ]);
+
+        $requestType = Str::lower(trim((string) ($filters['request_type'] ?? '')));
+        $this->applyRequestFilter(
+            $query,
+            in_array($requestType, ['publish', 'edit', 'unpublish', 'delete'], true) ? $requestType : 'any_pending',
+        );
+
+        $search = trim((string) ($filters['search'] ?? ''));
+
+        if ($search !== '') {
+            $pattern = '%'.addcslashes($search, '%_\\').'%';
+
+            $query->where(function (Builder $subQuery) use ($pattern): void {
+                $subQuery
+                    ->where('title', 'like', $pattern)
+                    ->orWhere('slug', 'like', $pattern)
+                    ->orWhere('edit_request_reason', 'like', $pattern)
+                    ->orWhereHas('author', function (Builder $authorQuery) use ($pattern): void {
+                        $authorQuery->where('name', 'like', $pattern);
+                    })
+                    ->orWhereHas('editRequester', function (Builder $requesterQuery) use ($pattern): void {
+                        $requesterQuery->where('name', 'like', $pattern);
+                    });
+            });
+        }
+
+        $sortBy = Str::lower(trim((string) ($filters['sort_by'] ?? '')));
+        $sortDir = Str::lower(trim((string) ($filters['sort_dir'] ?? '')));
+
+        if (! in_array($sortDir, ['asc', 'desc'], true)) {
+            $query->orderByRaw('COALESCE(articles.edit_requested_at, articles.updated_at) DESC')
+                ->orderByDesc('articles.id');
+        } elseif ($sortBy === 'requested_at') {
+            $query->orderByRaw("COALESCE(articles.edit_requested_at, articles.updated_at) {$sortDir}")
+                ->orderBy('articles.id', $sortDir);
+        } else {
+            $this->applySorting($query, $sortBy, $sortDir);
+        }
+
+        return $query->paginate($perPage);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function getReviewQueueStats(User $actor): array
+    {
+        if (! $actor->can(UserPermission::PublishArticles->value)) {
+            return [
+                'total_count' => 0,
+                'publish_count' => 0,
+                'edit_count' => 0,
+                'unpublish_count' => 0,
+                'delete_count' => 0,
+            ];
+        }
+
+        return $this->countPendingByType(Article::query());
+    }
+
+    /**
+     * Count pending publish, edit, unpublish, and delete requests on the given base query.
+     *
+     * @param  Builder<Article>  $base
+     * @return array{total_count: int, publish_count: int, edit_count: int, unpublish_count: int, delete_count: int}
+     */
+    private function countPendingByType(Builder $base): array
+    {
+        $publishCount = (clone $base)->where('status', ArticleStatus::PendingReview->value)->count();
+
+        $publishedPending = (clone $base)
+            ->where('status', ArticleStatus::Published->value)
+            ->where('edit_request_status', ArticleEditRequestStatus::Pending->value);
+
+        $editCount = (clone $publishedPending)
+            ->where(function (Builder $query): void {
+                $query->where('edit_request_type', ArticleRequestType::Edit->value)
+                    ->orWhereNull('edit_request_type');
+            })
+            ->count();
+
+        $unpublishCount = (clone $publishedPending)
+            ->where('edit_request_type', ArticleRequestType::Unpublish->value)
+            ->count();
+
+        $deleteCount = (clone $publishedPending)
+            ->where('edit_request_type', ArticleRequestType::Delete->value)
+            ->count();
+
+        return [
+            'total_count' => $publishCount + $editCount + $unpublishCount + $deleteCount,
+            'publish_count' => $publishCount,
+            'edit_count' => $editCount,
+            'unpublish_count' => $unpublishCount,
+            'delete_count' => $deleteCount,
+        ];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function countPendingReviewQueue(User $actor): int
+    {
+        if (! $actor->can(UserPermission::PublishArticles->value)) {
+            return 0;
+        }
+
+        $query = Article::query();
+        $this->applyRequestFilter($query, 'any_pending');
+
+        return $query->count();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function getOverviewStatsForActor(User $actor): array
     {
         $base = $this->scopeVisibleTo(Article::query(), $actor);
         $trashed = $this->scopeVisibleTo(Article::onlyTrashed(), $actor);
+        $pending = $this->countPendingByType($base);
 
         return [
             'total_count' => (clone $base)->count(),
@@ -164,10 +286,12 @@ class ArticleServices implements ArticleContract
             'published_count' => (clone $base)->where('status', ArticleStatus::Published->value)->count(),
             'featured_count' => (clone $base)->where('is_featured', true)->count(),
             'trashed_count' => $trashed->count(),
-            'pending_edit_requests_count' => (clone $base)
-                ->where('status', ArticleStatus::Published->value)
-                ->where('edit_request_status', ArticleEditRequestStatus::Pending->value)
-                ->count(),
+            'pending_edit_requests_count' => $pending['edit_count'] + $pending['unpublish_count'] + $pending['delete_count'],
+            'pending_requests_total' => $pending['total_count'],
+            'pending_publish_count' => $pending['publish_count'],
+            'pending_edit_count' => $pending['edit_count'],
+            'pending_unpublish_count' => $pending['unpublish_count'],
+            'pending_delete_count' => $pending['delete_count'],
         ];
     }
 
@@ -512,6 +636,46 @@ class ArticleServices implements ArticleContract
             event: 'publish_request_cancelled',
             description: "Cancelled publication request for article '{$article->title}'.",
         );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function rejectPublishRequest(User $actor, Article $article, ?string $rejectionReason = null): Article
+    {
+        if ($article->trashed()) {
+            throw new InvalidArgumentException('Artikel di tempat sampah tidak dapat dikembalikan ke draft.');
+        }
+
+        if ($article->status !== ArticleStatus::PendingReview) {
+            throw new InvalidArgumentException('Hanya artikel berstatus Menunggu Review yang dapat dikembalikan ke draft.');
+        }
+
+        $cleanReason = $this->normalizeOptionalNote($rejectionReason);
+
+        return DB::transaction(function () use ($actor, $article, $cleanReason): Article {
+            $oldStatus = $article->status->value;
+
+            $article->forceFill([
+                'status' => ArticleStatus::Draft,
+                'edit_request_rejection_reason' => $cleanReason,
+            ])->save();
+
+            activity('articles')
+                ->performedOn($article)
+                ->causedBy($actor)
+                ->event('publish_rejected')
+                ->withChanges([
+                    'old' => ['status' => $oldStatus],
+                    'attributes' => [
+                        'status' => ArticleStatus::Draft->value,
+                        'reason' => $cleanReason,
+                    ],
+                ])
+                ->log("Returned article '{$article->title}' from review back to draft.");
+
+            return $article->refresh()->load(['author', 'categories']);
+        });
     }
 
     /**
@@ -1766,6 +1930,45 @@ class ArticleServices implements ArticleContract
             'last_modified' => $lastModified,
             'etag' => sha1($relativePath.'|'.$lastModified),
         ];
+    }
+
+    /**
+     * Apply unified filtering for publish requests and published-article requests (edit, unpublish, delete).
+     *
+     * @param  Builder<Article>  $query
+     */
+    private function applyRequestFilter(Builder $query, string $filter): void
+    {
+        match ($filter) {
+            'publish' => $query->where('articles.status', ArticleStatus::PendingReview->value),
+            'edit' => $query
+                ->where('articles.status', ArticleStatus::Published->value)
+                ->where('articles.edit_request_status', ArticleEditRequestStatus::Pending->value)
+                ->where(function (Builder $sub): void {
+                    $sub->where('articles.edit_request_type', ArticleRequestType::Edit->value)
+                        ->orWhereNull('articles.edit_request_type');
+                }),
+            'unpublish' => $query
+                ->where('articles.status', ArticleStatus::Published->value)
+                ->where('articles.edit_request_status', ArticleEditRequestStatus::Pending->value)
+                ->where('articles.edit_request_type', ArticleRequestType::Unpublish->value),
+            'delete' => $query
+                ->where('articles.status', ArticleStatus::Published->value)
+                ->where('articles.edit_request_status', ArticleEditRequestStatus::Pending->value)
+                ->where('articles.edit_request_type', ArticleRequestType::Delete->value),
+            'any_pending' => $query->where(function (Builder $sub): void {
+                $sub->where('articles.status', ArticleStatus::PendingReview->value)
+                    ->orWhere(function (Builder $inner): void {
+                        $inner->where('articles.status', ArticleStatus::Published->value)
+                            ->where('articles.edit_request_status', ArticleEditRequestStatus::Pending->value);
+                    });
+            }),
+            'pending' => $query
+                ->where('articles.status', ArticleStatus::Published->value)
+                ->where('articles.edit_request_status', ArticleEditRequestStatus::Pending->value),
+            'approved', 'rejected' => $query->where('articles.edit_request_status', $filter),
+            default => null,
+        };
     }
 
     /**

@@ -139,13 +139,13 @@ class Index extends Component
     }
 
     /**
-     * Toggle quick filter for published articles with pending edit requests.
+     * Toggle quick filter for all active articles waiting for admin review.
      */
     public function togglePendingEditRequestFilter(): void
     {
         $this->ensureAuthorized();
         $this->trashFilter = '';
-        $this->editRequestFilter = $this->editRequestFilter === 'pending' ? '' : 'pending';
+        $this->editRequestFilter = $this->editRequestFilter === 'any_pending' ? '' : 'any_pending';
         $this->clearSelection();
         $this->resetPage();
     }
