@@ -19,6 +19,23 @@
         <x-alert type="error" :message="$errorMessage" />
     @endif
 
+    @if ($stats['pending_edit_requests_count'] > 0 && ($canBulkPublish || ! $canViewAll))
+        <div
+            class="ui-subtle flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50/90 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
+            role="status"
+        >
+            <div class="flex items-center gap-2.5 min-w-0">
+                <x-admin.icon name="clock" class="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                    Ada <strong>{{ number_format($stats['pending_edit_requests_count']) }}</strong> pengajuan artikel terbit (edit/unpublish/hapus) yang menunggu persetujuan admin.
+                </span>
+            </div>
+            <x-button type="button" variant="secondary" class="!px-3 !py-1.5 !text-xs whitespace-nowrap" wire:click="togglePendingEditRequestFilter">
+                {{ $editRequestFilter === 'pending' ? 'Tampilkan Semua' : 'Filter Pengajuan' }}
+            </x-button>
+        </div>
+    @endif
+
     <x-card title="Daftar Berita & Artikel" :subtitle="$canViewAll
         ? 'Menampilkan seluruh artikel portal sesuai hak akses Anda.'
         : 'Anda hanya dapat melihat dan mengelola artikel yang Anda buat sendiri.'">
@@ -235,6 +252,10 @@
                                 $canDelete = $actor->can('delete', $article);
                                 $canRestore = $actor->can('restore', $article);
                                 $canForceDelete = $actor->can('forceDelete', $article);
+                                $canRequestEdit = $actor->can('requestEdit', $article);
+                                $canCancelRequestEdit = $actor->can('cancelRequestEdit', $article);
+                                $canReviewEditRequest = $actor->can('reviewEditRequest', $article);
+                                $requestType = $article->effectiveRequestType();
                                 $isTrashed = $article->trashed();
                             @endphp
                             <tr wire:key="article-row-{{ $article->id }}"
@@ -308,9 +329,24 @@
                                     @if ($isTrashed)
                                         <x-badge variant="danger">Di Sampah</x-badge>
                                     @else
-                                        <x-badge :variant="$article->status->badgeVariant()">
-                                            {{ $article->status->label() }}
-                                        </x-badge>
+                                        <div class="flex flex-col items-start gap-1">
+                                            <x-badge :variant="$article->status->badgeVariant()">
+                                                {{ $article->status->label() }}
+                                            </x-badge>
+                                            @if ($article->edit_request_status === \App\Enums\ArticleEditRequestStatus::Pending && $article->status === \App\Enums\ArticleStatus::Published)
+                                                <x-badge variant="warning" class="!px-2 !py-0.5 !text-[10px]">
+                                                    {{ $requestType->pendingBadge() }}
+                                                </x-badge>
+                                            @elseif ($article->edit_request_status === \App\Enums\ArticleEditRequestStatus::Rejected && $article->status === \App\Enums\ArticleStatus::Published)
+                                                <x-badge variant="danger" class="!px-2 !py-0.5 !text-[10px]">
+                                                    {{ $requestType->rejectedBadge() }}
+                                                </x-badge>
+                                            @elseif ($article->edit_request_status === \App\Enums\ArticleEditRequestStatus::Approved && $article->status !== \App\Enums\ArticleStatus::Published)
+                                                <x-badge variant="success" class="!px-2 !py-0.5 !text-[10px]">
+                                                    {{ $requestType->approvedBadge() }}
+                                                </x-badge>
+                                            @endif
+                                        </div>
                                     @endif
                                 </td>
 
@@ -333,6 +369,47 @@
                                         @if ($canUpdate && !$isTrashed)
                                             <x-action-button icon="pencil" variant="edit" label="Edit artikel"
                                                 :href="route('admin.articles.edit', ['article' => $article->id])" wire:key="article-edit-{{ $article->id }}" />
+                                        @endif
+
+                                        @if ($canReviewEditRequest && !$isTrashed)
+                                            <x-action-button icon="clock" variant="edit"
+                                                :label="$requestType->reviewLabel()"
+                                                wire:key="article-review-edit-{{ $article->id }}"
+                                                wire:click="openReviewEditRequestModal({{ $article->id }})"
+                                                wire:loading.attr="disabled"
+                                                wire:target="openReviewEditRequestModal({{ $article->id }})" />
+                                        @elseif ($canRequestEdit && !$isTrashed)
+                                            <x-action-button icon="pencil" variant="neutral"
+                                                label="Ajukan Edit ke Admin"
+                                                wire:key="article-request-edit-{{ $article->id }}"
+                                                wire:click="openEditRequestModal({{ $article->id }}, 'edit')"
+                                                wire:loading.attr="disabled"
+                                                wire:target="openEditRequestModal({{ $article->id }}, 'edit')" />
+                                            <x-action-button icon="ban" variant="deactivate"
+                                                label="Ajukan Unpublish ke Admin"
+                                                wire:key="article-request-unpublish-{{ $article->id }}"
+                                                wire:click="openEditRequestModal({{ $article->id }}, 'unpublish')"
+                                                wire:loading.attr="disabled"
+                                                wire:target="openEditRequestModal({{ $article->id }}, 'unpublish')" />
+                                            <x-action-button icon="trash" variant="danger"
+                                                label="Ajukan Hapus ke Admin"
+                                                wire:key="article-request-delete-{{ $article->id }}"
+                                                wire:click="openEditRequestModal({{ $article->id }}, 'delete')"
+                                                wire:loading.attr="disabled"
+                                                wire:target="openEditRequestModal({{ $article->id }}, 'delete')" />
+                                        @elseif ($canCancelRequestEdit && !$isTrashed)
+                                            <x-action-button icon="ban" variant="deactivate"
+                                                :label="$requestType->cancelLabel()"
+                                                wire:key="article-cancel-request-edit-{{ $article->id }}"
+                                                :data-confirm-title="$requestType->cancelLabel().'?'" :data-confirm-text="'Pengajuan ' .
+                                                    $requestType->label() .
+                                                    ' untuk ' .
+                                                    $article->title .
+                                                    ' akan dibatalkan.'"
+                                                data-confirm-button="Ya, Batalkan"
+                                                x-on:click="if (window.confirmLivewireAction) { window.confirmLivewireAction($wire, 'cancelRequestEdit', {{ $article->id }}, { title: $el.dataset.confirmTitle, text: $el.dataset.confirmText, icon: 'warning', confirmText: $el.dataset.confirmButton, confirmColor: '#d97706' }); } else if (window.confirm($el.dataset.confirmText)) { $wire.cancelRequestEdit({{ $article->id }}); }"
+                                                wire:loading.attr="disabled"
+                                                wire:target="cancelRequestEdit({{ $article->id }})" />
                                         @endif
 
                                         @if ($canPublish && !$isTrashed && $article->status !== \App\Enums\ArticleStatus::Published)
@@ -447,4 +524,6 @@
             </div>
         </x-slot:footer>
     </x-card>
+
+    @include('livewire.admin.articles._edit-request-modals')
 </div>

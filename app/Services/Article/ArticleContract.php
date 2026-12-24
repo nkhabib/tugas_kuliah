@@ -2,6 +2,7 @@
 
 namespace App\Services\Article;
 
+use App\Enums\ArticleRequestType;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\User;
@@ -22,6 +23,7 @@ interface ArticleContract
      *     category_id?: int|string|null,
      *     author_id?: int|string|null,
      *     featured?: string|null,
+     *     edit_request?: string|null,
      *     trash?: string|null,
      *     sort_by?: string|null,
      *     sort_dir?: string|null,
@@ -33,7 +35,7 @@ interface ArticleContract
     /**
      * Compute article overview statistics scoped to what the given actor may view.
      *
-     * @return array{total_count: int, draft_count: int, published_count: int, featured_count: int, trashed_count: int}
+     * @return array{total_count: int, draft_count: int, published_count: int, featured_count: int, trashed_count: int, pending_edit_requests_count: int}
      */
     public function getOverviewStatsForActor(User $actor): array;
 
@@ -148,6 +150,26 @@ interface ArticleContract
      * Cancel a pending publication request and revert the article back to draft.
      */
     public function cancelRequestPublish(User $actor, Article $article): Article;
+
+    /**
+     * Submit a request (edit, unpublish, or delete) to admin for a published article owned by a creator.
+     */
+    public function requestEdit(User $actor, Article $article, ?string $reason = null, ArticleRequestType $type = ArticleRequestType::Edit): Article;
+
+    /**
+     * Cancel a pending request (edit, unpublish, or delete) on a published article.
+     */
+    public function cancelRequestEdit(User $actor, Article $article): Article;
+
+    /**
+     * Approve a pending request: Edit/Unpublish revert to Draft, Delete soft-deletes to Trash.
+     */
+    public function approveEditRequest(User $actor, Article $article): Article;
+
+    /**
+     * Reject a pending request while keeping the article published.
+     */
+    public function rejectEditRequest(User $actor, Article $article, ?string $rejectionReason = null): Article;
 
     /**
      * Soft-delete an article so it moves to the trash and can still be restored.

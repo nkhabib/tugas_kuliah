@@ -1,3 +1,6 @@
+@php
+    $requestType = $article->effectiveRequestType();
+@endphp
 <div class="flex flex-col gap-6">
     {{-- Top header strip --}}
     <div class="ui-surface flex flex-col gap-4 rounded-xl border border-slate-300/80 dark:border-slate-800 bg-[#f5f7fb] dark:bg-slate-900 p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
@@ -40,6 +43,59 @@
                     <x-admin.icon name="pencil" class="w-4 h-4" />
                     Edit
                 </a>
+            @elseif ($canRequestEdit)
+                <x-button
+                    type="button"
+                    variant="secondary"
+                    loadingTarget="openEditRequestModal({{ $article->id }}, 'edit')"
+                    wire:click="openEditRequestModal({{ $article->id }}, 'edit')"
+                >
+                    <x-admin.icon name="pencil" class="w-4 h-4" />
+                    {{ $hasRejectedEditNotice && $requestType === \App\Enums\ArticleRequestType::Edit ? 'Ajukan Edit Lagi' : 'Ajukan Edit ke Admin' }}
+                </x-button>
+                <x-button
+                    type="button"
+                    variant="secondary"
+                    loadingTarget="openEditRequestModal({{ $article->id }}, 'unpublish')"
+                    wire:click="openEditRequestModal({{ $article->id }}, 'unpublish')"
+                >
+                    <x-admin.icon name="ban" class="w-4 h-4" />
+                    Ajukan Unpublish
+                </x-button>
+                <x-button
+                    type="button"
+                    variant="danger"
+                    loadingTarget="openEditRequestModal({{ $article->id }}, 'delete')"
+                    wire:click="openEditRequestModal({{ $article->id }}, 'delete')"
+                >
+                    <x-admin.icon name="trash" class="w-4 h-4" />
+                    Ajukan Hapus
+                </x-button>
+            @elseif ($canCancelRequestEdit)
+                <x-button
+                    type="button"
+                    variant="secondary"
+                    loadingTarget="cancelRequestEdit"
+                    :data-confirm-title="$requestType->cancelLabel().'?'"
+                    :data-confirm-text="'Pengajuan '.$requestType->label().' untuk '.$article->title.' akan dibatalkan.'"
+                    data-confirm-button="Ya, Batalkan"
+                    x-on:click="window.confirmAction({ title: $el.dataset.confirmTitle, text: $el.dataset.confirmText, icon: 'warning', confirmText: $el.dataset.confirmButton, confirmColor: '#d97706' }).then((ok) => { if (ok) $wire.cancelRequestEdit({{ $article->id }}); })"
+                >
+                    <x-admin.icon name="ban" class="w-4 h-4" />
+                    {{ $requestType->cancelLabel() }}
+                </x-button>
+            @endif
+
+            @if ($canReviewEditRequest)
+                <x-button
+                    type="button"
+                    variant="primary"
+                    loadingTarget="openReviewEditRequestModal"
+                    wire:click="openReviewEditRequestModal({{ $article->id }})"
+                >
+                    <x-admin.icon name="clock" class="w-4 h-4" />
+                    {{ $requestType->reviewLabel() }}
+                </x-button>
             @endif
 
             @if ($canPublishNow)
@@ -149,6 +205,85 @@
 
     @if ($errorMessage !== '')
         <x-alert type="error" :message="$errorMessage" />
+    @endif
+
+    @if ($canReviewEditRequest)
+        <div
+            class="ui-subtle flex flex-col gap-3 rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50/90 dark:bg-amber-950/30 p-4 text-sm text-amber-950 dark:text-amber-100 sm:flex-row sm:items-center sm:justify-between"
+            role="status"
+        >
+            <div class="min-w-0">
+                <p class="font-semibold flex items-center gap-2">
+                    <x-admin.icon name="clock" class="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    Pengajuan {{ $requestType->label() }} Menunggu Tinjauan
+                </p>
+                <p class="mt-1 text-xs text-amber-900/90 dark:text-amber-200/90">
+                    Diajukan oleh <strong>{{ $article->editRequester?->name ?? $article->author?->name ?? 'Creator' }}</strong>
+                    pada {{ $article->edit_requested_at?->format('d M Y H:i') ?? '—' }}.
+                    @if ($article->edit_request_reason)
+                        Alasan: "{{ $article->edit_request_reason }}"
+                    @else
+                        Tidak ada catatan alasan.
+                    @endif
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <x-button
+                    type="button"
+                    variant="secondary"
+                    class="!px-3 !py-1.5 !text-xs"
+                    wire:click="openReviewEditRequestModal({{ $article->id }})"
+                >
+                    Tinjau / Tolak
+                </x-button>
+                <x-button
+                    type="button"
+                    :variant="$requestType === \App\Enums\ArticleRequestType::Delete ? 'danger' : 'primary'"
+                    loadingTarget="approveEditRequest"
+                    class="!px-3 !py-1.5 !text-xs"
+                    :data-confirm-title="$requestType->approveLabel().'?'"
+                    :data-confirm-text="'Artikel '.$article->title.' '.$requestType->adminApprovalHint()"
+                    :data-confirm-button="'Ya, '.$requestType->approveLabel()"
+                    x-on:click="window.confirmAction({ title: $el.dataset.confirmTitle, text: $el.dataset.confirmText, icon: 'question', confirmText: $el.dataset.confirmButton, confirmColor: '#059669' }).then((ok) => { if (ok) $wire.approveEditRequest({{ $article->id }}); })"
+                >
+                    <x-admin.icon name="check" class="w-3.5 h-3.5" />
+                    {{ $requestType->approveLabel() }}
+                </x-button>
+            </div>
+        </div>
+    @elseif ($canCancelRequestEdit)
+        <div
+            class="ui-subtle flex flex-col gap-2 rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50/90 dark:bg-amber-950/30 p-4 text-sm text-amber-950 dark:text-amber-100"
+            role="status"
+        >
+            <p class="font-semibold flex items-center gap-2">
+                <x-admin.icon name="clock" class="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                Pengajuan {{ $requestType->label() }} Sedang Menunggu Persetujuan Admin
+            </p>
+            <p class="text-xs text-amber-900/90 dark:text-amber-200/90">
+                Artikel tetap tayang sebagai <strong>Terbit</strong> selama menunggu tinjauan.
+                @if ($article->edit_request_reason)
+                    Alasan Anda: "{{ $article->edit_request_reason }}"
+                @endif
+            </p>
+        </div>
+    @elseif ($hasApprovedEditNotice)
+        <x-alert
+            type="success"
+            :message="$requestType === \App\Enums\ArticleRequestType::Unpublish
+                ? 'Pengajuan unpublish telah disetujui admin. Artikel dikembalikan ke status Draft.'
+                : 'Izin edit telah disetujui admin. Silakan perbarui isi artikel, lalu klik Ajukan Publish kembali setelah selesai.'"
+        />
+    @elseif ($hasRejectedEditNotice)
+        <x-alert
+            type="error"
+            :message="'Pengajuan '.strtolower($requestType->label()).' ditolak'.($article->edit_request_rejection_reason ? ': '.$article->edit_request_rejection_reason : '.').' Anda dapat mengajukan ulang bila diperlukan.'"
+        />
+    @elseif ($isLockedPublishedForCreator)
+        <x-alert
+            type="info"
+            message="Artikel yang sudah berstatus Terbit tidak dapat diedit atau dihapus langsung. Gunakan tombol Ajukan Edit, Ajukan Unpublish, atau Ajukan Hapus untuk meminta persetujuan admin."
+        />
     @endif
 
     @if ($article->trashed())
@@ -287,6 +422,14 @@
                     <x-badge variant="success">Baca Detail</x-badge>
                     @if ($canUpdate)
                         <x-badge variant="accent">Edit</x-badge>
+                    @elseif ($isLockedPublishedForCreator)
+                        <x-badge variant="neutral">Edit &amp; Hapus Terkunci (Terbit)</x-badge>
+                    @endif
+                    @if ($canRequestEdit)
+                        <x-badge variant="warning">Ajukan Edit / Unpublish / Hapus</x-badge>
+                    @endif
+                    @if ($canReviewEditRequest)
+                        <x-badge variant="warning">{{ $requestType->reviewLabel() }}</x-badge>
                     @endif
                     @if ($canRequestPublish)
                         <x-badge variant="warning">Ajukan Publish</x-badge>
@@ -301,4 +444,6 @@
             </x-card>
         </div>
     </div>
+
+    @include('livewire.admin.articles._edit-request-modals')
 </div>

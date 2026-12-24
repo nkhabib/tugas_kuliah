@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Admin\Articles;
 
+use App\Enums\ArticleEditRequestStatus;
 use App\Enums\ArticleStatus;
+use App\Livewire\Admin\Articles\Concerns\ManagesEditRequests;
 use App\Livewire\Concerns\HandlesActionErrors;
 use App\Models\Article;
 use App\Models\User;
@@ -18,7 +20,7 @@ use Livewire\Component;
 #[Title('Detail Artikel')]
 class Show extends Component
 {
-    use HandlesActionErrors;
+    use HandlesActionErrors, ManagesEditRequests;
 
     public int $articleId;
 
@@ -173,7 +175,31 @@ class Show extends Component
                 && $record->status === ArticleStatus::Published
                 && ! $record->trashed(),
             'canPublish' => Gate::forUser($actor)->allows('publish', $record),
+            'canRequestEdit' => Gate::forUser($actor)->allows('requestEdit', $record),
+            'canCancelRequestEdit' => Gate::forUser($actor)->allows('cancelRequestEdit', $record),
+            'canReviewEditRequest' => Gate::forUser($actor)->allows('reviewEditRequest', $record),
+            'isLockedPublishedForCreator' => ! Gate::forUser($actor)->allows('update', $record)
+                && ! Gate::forUser($actor)->allows('viewAll', Article::class)
+                && ! Gate::forUser($actor)->allows('publish', $record)
+                && $record->status === ArticleStatus::Published
+                && ! $record->trashed(),
+            'hasApprovedEditNotice' => $record->edit_request_status === ArticleEditRequestStatus::Approved
+                && $record->status !== ArticleStatus::Published
+                && ! $record->trashed(),
+            'hasRejectedEditNotice' => $record->edit_request_status === ArticleEditRequestStatus::Rejected
+                && $record->status === ArticleStatus::Published
+                && ! $record->trashed(),
         ]);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    protected function resolveEditRequestActor(): User
+    {
+        [$actor] = $this->resolveAuthorizedArticle();
+
+        return $actor;
     }
 
     /**
@@ -226,5 +252,14 @@ class Show extends Component
     {
         $this->statusMessage = $message;
         $this->dispatch('swal-notify', icon: 'success', title: $title, text: $message);
+    }
+
+    /**
+     * Set error banner and trigger SweetAlert2 notification.
+     */
+    private function notifyError(string $message, string $title = 'Gagal'): void
+    {
+        $this->errorMessage = $message;
+        $this->dispatch('swal-notify', icon: 'error', title: $title, text: $message);
     }
 }
