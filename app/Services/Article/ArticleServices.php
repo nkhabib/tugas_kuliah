@@ -1152,43 +1152,224 @@ class ArticleServices implements ArticleContract
     }
 
     /**
-     * Reject image files containing embedded script, PHP shell, or SVG payload patterns.
-     * Trailing bytes after image EOF are checked strictly because compressed pixel streams cannot occur there.
+     * Reject image files containing embedded script, PHP shell, or SVG payload patterns
+     * inside metadata chunks or trailing EOF bytes — never regex-scanning compressed pixel streams
+     * (which causes false positives on legitimate screenshots).
+     * GD re-encoding afterwards also destroys all metadata, comments, and trailing bytes.
      */
     private function rejectMaliciousImagePayload(string $bytes, string $mime): void
     {
-        $trailing = $this->extractTrailingBytes($bytes, $mime);
+        $targets = $this->extractNonPixelScanTargets($bytes, $mime);
 
-        if ($trailing !== '' && (stripos($trailing, '<?=') !== false || stripos($trailing, '<?php') !== false || stripos($trailing, '<script') !== false || stripos($trailing, '<svg') !== false)) {
-            throw new InvalidArgumentException('Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
-        }
+        foreach ($targets as $section => $payload) {
+            if ($payload === '') {
+                continue;
+            }
 
-        foreach (self::MALICIOUS_PAYLOAD_PATTERNS as $pattern) {
-            if (preg_match($pattern, $bytes) === 1) {
+            $isTrailing = $section === 'trailing_eof';
+
+            if ($isTrailing && (stripos($payload, '<?=') !== false || stripos($payload, '<?php') !== false || stripos($payload, '<script') !== false || stripos($payload, '<svg') !== false)) {
+                Log::warning('Image upload rejected due to malicious trailing payload.', [
+                    'mime' => $mime,
+                    'section' => $section,
+                ]);
+
                 throw new InvalidArgumentException('Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
+            }
+
+            foreach (self::MALICIOUS_PAYLOAD_PATTERNS as $pattern) {
+                if (preg_match($pattern, $payload) === 1) {
+                    Log::warning('Image upload rejected due to suspicious metadata payload.', [
+                        'mime' => $mime,
+                        'section' => $section,
+                        'pattern' => $pattern,
+                    ]);
+
+                    throw new InvalidArgumentException('Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
+                }
             }
         }
     }
 
     /**
-     * Extract bytes appended after a raster image's structural EOF marker (if any).
+     * Extract non-pixel metadata chunks and trailing EOF bytes for script scanning.
+     *
+     * @return array<string, string>
      */
-    private function extractTrailingBytes(string $bytes, string $mime): string
+    private function extractNonPixelScanTargets(string $bytes, string $mime): array
     {
-        if ($mime === 'image/png') {
-            $marker = "IEND\xAE\x42\x60\x82";
-            $pos = strpos($bytes, $marker);
+        return match ($mime) {
+            'image/png' => $this->extractPngMetadataTargets($bytes),
+            'image/jpeg' => $this->extractJpegMetadataTargets($bytes),
+            'image/webp' => $this->extractWebpMetadataTargets($bytes),
+            default => [],
+        };
+    }
 
-            return $pos === false ? '' : substr($bytes, $pos + strlen($marker));
+    /**
+     * Parse PNG chunks, skipping compressed pixel chunks (IDAT) and returning metadata/trailing bytes.
+     *
+     * @return array<string, string>
+     */
+    private function extractPngMetadataTargets(string $bytes): array
+    {
+        $targets = [];
+        $length = strlen($bytes);
+        $offset = 8; // Skip 8-byte PNG signature
+        $chunkIndex = 0;
+
+        while ($offset + 8 <= $length) {
+            $unpacked = unpack('Nlen', substr($bytes, $offset, 4));
+            $chunkLen = (int) ($unpacked['len'] ?? -1);
+            $chunkType = substr($bytes, $offset + 4, 4);
+            $dataStart = $offset + 8;
+
+            if ($chunkLen < 0 || $dataStart + $chunkLen + 4 > $length) {
+                break;
+            }
+
+            $data = substr($bytes, $dataStart, $chunkLen);
+            $offset = $dataStart + $chunkLen + 4; // Skip data + 4-byte CRC
+
+            if ($chunkType === 'IEND') {
+                if ($offset < $length) {
+                    $targets['trailing_eof'] = substr($bytes, $offset);
+                }
+
+                break;
+            }
+
+            // Skip pure compressed pixel data (IDAT), binary ICC profile (iCCP), and fixed structural/palette chunks.
+            if (in_array($chunkType, ['IDAT', 'IHDR', 'PLTE', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'pHYs', 'sBIT', 'bKGD', 'hIST', 'tIME'], true)) {
+                continue;
+            }
+
+            if ($chunkType === 'zTXt') {
+                $nullPos = strpos($data, "\x00");
+                if ($nullPos !== false && $nullPos + 2 < strlen($data)) {
+                    $inflated = @gzuncompress(substr($data, $nullPos + 2), 262_144);
+                    if (is_string($inflated)) {
+                        $data = substr($data, 0, $nullPos)."\n".$inflated;
+                    }
+                }
+            }
+
+            $targets["png_{$chunkType}_{$chunkIndex}"] = $data;
+            $chunkIndex++;
         }
 
-        if ($mime === 'image/jpeg') {
-            $pos = strrpos($bytes, "\xFF\xD9");
+        return $targets;
+    }
 
-            return $pos === false ? '' : substr($bytes, $pos + 2);
+    /**
+     * Parse JPEG header segments before SOS (entropy-coded pixels) plus trailing bytes after EOI.
+     *
+     * @return array<string, string>
+     */
+    private function extractJpegMetadataTargets(string $bytes): array
+    {
+        $targets = [];
+        $length = strlen($bytes);
+        $offset = 2; // Skip SOI (FF D8)
+        $segIndex = 0;
+
+        while ($offset + 1 < $length) {
+            if (ord($bytes[$offset]) !== 0xFF) {
+                break;
+            }
+
+            while ($offset < $length && ord($bytes[$offset]) === 0xFF) {
+                $offset++;
+            }
+
+            if ($offset >= $length) {
+                break;
+            }
+
+            $marker = ord($bytes[$offset]);
+            $offset++;
+
+            // Start of Scan (DA) marks compressed pixel stream; stop scanning header segments.
+            if ($marker === 0xDA || $marker === 0xD9) {
+                break;
+            }
+
+            // Standalone markers with no payload length.
+            if ($marker === 0x01 || ($marker >= 0xD0 && $marker <= 0xD8)) {
+                continue;
+            }
+
+            if ($offset + 2 > $length) {
+                break;
+            }
+
+            $unpacked = unpack('nlen', substr($bytes, $offset, 2));
+            $segLen = (int) ($unpacked['len'] ?? 0);
+
+            if ($segLen < 2 || $offset + $segLen > $length) {
+                break;
+            }
+
+            $payload = substr($bytes, $offset + 2, $segLen - 2);
+            $offset += $segLen;
+
+            // Scan APP0–APP15 (EXIF/XMP) and COM (0xFE) segments where script payloads hide.
+            if ($marker === 0xFE || ($marker >= 0xE0 && $marker <= 0xEF)) {
+                $targets[sprintf('jpeg_0x%02X_%d', $marker, $segIndex)] = $payload;
+                $segIndex++;
+            }
         }
 
-        return '';
+        $eoiPos = strrpos($bytes, "\xFF\xD9");
+        if ($eoiPos !== false && $eoiPos + 2 < $length) {
+            $targets['trailing_eof'] = substr($bytes, $eoiPos + 2);
+        }
+
+        return $targets;
+    }
+
+    /**
+     * Parse WebP RIFF chunks, skipping VP8/VP8L compressed pixel chunks and returning metadata/trailing bytes.
+     *
+     * @return array<string, string>
+     */
+    private function extractWebpMetadataTargets(string $bytes): array
+    {
+        $targets = [];
+        $length = strlen($bytes);
+
+        if ($length < 12) {
+            return $targets;
+        }
+
+        $unpackedRiff = unpack('Vsize', substr($bytes, 4, 4));
+        $declaredEnd = 8 + (int) ($unpackedRiff['size'] ?? 0);
+        $offset = 12;
+        $chunkIndex = 0;
+
+        while ($offset + 8 <= min($length, $declaredEnd)) {
+            $chunkType = substr($bytes, $offset, 4);
+            $unpackedLen = unpack('Vlen', substr($bytes, $offset + 4, 4));
+            $chunkLen = (int) ($unpackedLen['len'] ?? -1);
+            $dataStart = $offset + 8;
+
+            if ($chunkLen < 0 || $dataStart + $chunkLen > $length) {
+                break;
+            }
+
+            if (! in_array($chunkType, ['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ICCP', 'ANIM', 'ANMF'], true)) {
+                $targets["webp_{$chunkType}_{$chunkIndex}"] = substr($bytes, $dataStart, $chunkLen);
+                $chunkIndex++;
+            }
+
+            $offset = $dataStart + $chunkLen + ($chunkLen % 2);
+        }
+
+        if ($declaredEnd > 12 && $declaredEnd < $length) {
+            $targets['trailing_eof'] = substr($bytes, $declaredEnd);
+        }
+
+        return $targets;
     }
 
     /**

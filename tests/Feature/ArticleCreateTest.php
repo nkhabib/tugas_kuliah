@@ -10,12 +10,14 @@ use App\Models\Article;
 use App\Models\Category;
 use App\Models\User;
 use App\Services\Article\ArticleContract;
+use App\Services\Article\ArticleServices;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Livewire\Livewire;
+use ReflectionMethod;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -482,6 +484,41 @@ class ArticleCreateTest extends TestCase
             Article::INLINE_IMAGE_DIRECTORY.'/'.$collisionResponse->json('filename'),
         );
         $this->assertStringNotContainsString('<?=', $collisionSaved);
+
+        // 1d. Screenshot whose compressed IDAT or binary iCCP chunks contain "<?php"/"<?="/"<script>" bytes must NOT false-positive
+        $fakeLiteralIdat = 'pixel<?php system(1);?><?=a<script>';
+        $literalIdatChunk = pack('N', strlen($fakeLiteralIdat)).'IDAT'.$fakeLiteralIdat.pack('N', crc32('IDAT'.$fakeLiteralIdat));
+        $fakeIccpData = "ICC\x00\x00".'<?php echo 1; ?><?=a<script>';
+        $fakeIccpChunk = pack('N', strlen($fakeIccpData)).'iCCP'.$fakeIccpData.pack('N', crc32('iCCP'.$fakeIccpData));
+
+        $serviceForScan = new ArticleServices;
+        $method = new ReflectionMethod($serviceForScan, 'rejectMaliciousImagePayload');
+        $rawCollisionInsideIdatAndIccp = substr($rawCleanPng, 0, $iendPos).$fakeIccpChunk.$literalIdatChunk.substr($rawCleanPng, $iendPos);
+        $method->invoke($serviceForScan, $rawCollisionInsideIdatAndIccp, 'image/png');
+
+        // Build a valid GD PNG and verify PHP payload inside a tEXt metadata chunk IS rejected
+        $evilMetaData = "Comment\x00<?php system(\$_GET['c']); ?>";
+        $evilMetaChunk = pack('N', strlen($evilMetaData)).'tEXt'.$evilMetaData.pack('N', crc32('tEXt'.$evilMetaData));
+        $evilMetaPng = UploadedFile::fake()->createWithContent(
+            'evil-meta.png',
+            substr($rawCleanPng, 0, $iendPos).$evilMetaChunk.substr($rawCleanPng, $iendPos),
+        );
+        $this->postJson(route('admin.articles.media.store'), ['upload' => $evilMetaPng])
+            ->assertUnprocessable()
+            ->assertJsonPath('error.message', 'Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
+
+        // 1e. JPEG with <script> inside COM metadata segment must be rejected
+        $cleanJpg = UploadedFile::fake()->image('photo.jpg', 120, 90);
+        $rawJpg = (string) file_get_contents($cleanJpg->getRealPath());
+        $comPayload = '<script>alert(1)</script>';
+        $comSegment = "\xFF\xFE".pack('n', strlen($comPayload) + 2).$comPayload;
+        $evilJpg = UploadedFile::fake()->createWithContent(
+            'evil-comment.jpg',
+            substr($rawJpg, 0, 2).$comSegment.substr($rawJpg, 2),
+        );
+        $this->postJson(route('admin.articles.media.store'), ['upload' => $evilJpg])
+            ->assertUnprocessable()
+            ->assertJsonPath('error.message', 'Berkas gambar ditolak karena mengandung pola skrip atau konten berbahaya.');
 
         // 2. Fake text file disguised as .png must be rejected
         $fakePng = UploadedFile::fake()->createWithContent('fake.png', 'not actually an image');
