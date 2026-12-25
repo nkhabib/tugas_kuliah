@@ -350,6 +350,105 @@
                     {!! $renderedHtml !!}
                 </div>
             </x-card>
+
+            {{-- Article History Timeline (reuses activity_log cleanly) --}}
+            <x-card
+                title="Riwayat Artikel"
+                :subtitle="'Catatan aktivitas pembuatan, penyuntingan, pengajuan, penerbitan, dan penghapusan artikel ('.number_format($historyTotal).' riwayat).' "
+            >
+                @if ($canViewGlobalActivityLogs)
+                    <x-slot:actions>
+                        <a
+                            href="{{ route('admin.activity-logs.index', ['log' => 'articles']) }}"
+                            wire:navigate
+                            class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
+                        >
+                            Log Aktivitas Global &rarr;
+                        </a>
+                    </x-slot:actions>
+                @endif
+
+                <div class="mb-5 flex flex-wrap items-center gap-1.5">
+                    @foreach ([
+                        'all' => 'Semua',
+                        'edit' => 'Edit',
+                        'publish' => 'Publish',
+                        'request' => 'Pengajuan',
+                        'delete' => 'Hapus',
+                    ] as $filterKey => $filterLabel)
+                        @php
+                            $isActiveHistoryFilter = $historyFilter === $filterKey;
+                        @endphp
+                        <button
+                            type="button"
+                            wire:key="history-filter-{{ $filterKey }}"
+                            wire:click="setHistoryFilter('{{ $filterKey }}')"
+                            aria-pressed="{{ $isActiveHistoryFilter ? 'true' : 'false' }}"
+                            class="rounded-full border px-3 py-1 text-xs font-medium transition cursor-pointer {{ $isActiveHistoryFilter
+                                ? 'border-indigo-500 bg-indigo-600 text-slate-50 dark:bg-indigo-500 dark:border-indigo-400'
+                                : 'border-slate-300 dark:border-slate-700 bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-indigo-400' }}"
+                        >
+                            {{ $filterLabel }}
+                        </button>
+                    @endforeach
+                </div>
+
+                @if ($historyItems->isEmpty())
+                    <div class="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-200/40 dark:bg-slate-800/40 px-5 py-8 text-center">
+                        <p class="text-xs ui-muted text-slate-600 dark:text-slate-400">
+                            Belum ada riwayat aktivitas untuk filter ini.
+                        </p>
+                    </div>
+                @else
+                    <ol class="relative border-l border-slate-300 dark:border-slate-700 ml-2 space-y-5">
+                        @foreach ($historyItems as $item)
+                            @php
+                                $eventLabel = \App\Support\ActivityLogPresenter::eventLabel($item->event);
+                                $badgeVariant = \App\Support\ActivityLogPresenter::eventBadgeVariant($item->event);
+                                $summary = \App\Support\ActivityLogPresenter::summarizeForArticle($item);
+                                $actorName = $item->causer?->name ?? 'Sistem';
+                            @endphp
+                            <li wire:key="article-history-{{ $item->id }}" class="pl-5 relative">
+                                <span
+                                    aria-hidden="true"
+                                    class="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full bg-indigo-500 ring-4 ring-[#f5f7fb] dark:ring-slate-900"
+                                ></span>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <x-badge :variant="$badgeVariant" class="!px-2 !py-0.5 !text-[11px]">
+                                        {{ $eventLabel }}
+                                    </x-badge>
+                                    <span class="text-xs font-semibold ui-text-main text-slate-900 dark:text-slate-100">
+                                        {{ $actorName }}
+                                    </span>
+                                    <span class="text-xs ui-muted text-slate-500 dark:text-slate-400">
+                                        {{ $item->created_at?->format('d M Y H:i') ?? '—' }}
+                                        @if ($item->created_at)
+                                            ({{ $item->created_at->locale('id')->diffForHumans() }})
+                                        @endif
+                                    </span>
+                                </div>
+                                <p class="mt-1 text-xs leading-relaxed ui-muted text-slate-600 dark:text-slate-300">
+                                    {{ $summary }}
+                                </p>
+                            </li>
+                        @endforeach
+                    </ol>
+
+                    @if ($historyHasMore)
+                        <div class="mt-5 pt-4 border-t border-slate-300/70 dark:border-slate-800 text-center">
+                            <x-button
+                                type="button"
+                                variant="secondary"
+                                loadingTarget="loadMoreHistory"
+                                class="!px-4 !py-1.5 !text-xs"
+                                wire:click="loadMoreHistory"
+                            >
+                                Muat Lebih Banyak
+                            </x-button>
+                        </div>
+                    @endif
+                @endif
+            </x-card>
         </div>
 
         {{-- Metadata sidebar --}}
@@ -386,6 +485,26 @@
                         <dt class="ui-muted text-slate-500 dark:text-slate-400">Tanggal Terbit</dt>
                         <dd class="ui-text-main text-slate-900 dark:text-slate-100">{{ $article->published_at?->format('d M Y H:i') ?? 'Belum diterbitkan' }}</dd>
                     </div>
+                    <div class="py-2.5 flex items-center justify-between gap-3">
+                        <dt class="ui-muted text-slate-500 dark:text-slate-400">Dibuat oleh</dt>
+                        <dd class="font-medium ui-text-main text-slate-900 dark:text-slate-100">{{ $article->author?->name ?? 'Penulis terhapus' }}</dd>
+                    </div>
+                    <div class="py-2.5 flex items-center justify-between gap-3">
+                        <dt class="ui-muted text-slate-500 dark:text-slate-400">Terakhir diedit oleh</dt>
+                        <dd class="font-medium ui-text-main text-slate-900 dark:text-slate-100">{{ $article->editor?->name ?? 'Belum pernah diedit' }}</dd>
+                    </div>
+                    @if ($article->publisher)
+                        <div class="py-2.5 flex items-center justify-between gap-3">
+                            <dt class="ui-muted text-slate-500 dark:text-slate-400">Diterbitkan oleh</dt>
+                            <dd class="font-medium ui-text-main text-slate-900 dark:text-slate-100">{{ $article->publisher->name }}</dd>
+                        </div>
+                    @endif
+                    @if ($article->trashed() && $article->deleter)
+                        <div class="py-2.5 flex items-center justify-between gap-3">
+                            <dt class="ui-muted text-slate-500 dark:text-slate-400">Dihapus oleh</dt>
+                            <dd class="font-medium text-red-600 dark:text-red-400">{{ $article->deleter->name }}</dd>
+                        </div>
+                    @endif
                 </dl>
             </x-card>
 

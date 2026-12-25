@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Spatie\Activitylog\Facades\Activity;
 use Throwable;
 
 class ArticleServices implements ArticleContract
@@ -154,6 +155,9 @@ class ArticleServices implements ArticleContract
         $query = Article::query()
             ->with([
                 'author:id,name,email',
+                'editor:id,name',
+                'publisher:id,name',
+                'deleter:id,name',
                 'categories:id,name,slug',
                 'editRequester:id,name,email',
                 'editReviewer:id,name,email',
@@ -307,6 +311,9 @@ class ArticleServices implements ArticleContract
         return Article::withTrashed()
             ->with([
                 'author:id,name,email',
+                'editor:id,name',
+                'publisher:id,name',
+                'deleter:id,name',
                 'categories:id,name,slug',
                 'editRequester:id,name,email',
                 'editReviewer:id,name,email',
@@ -484,7 +491,59 @@ class ArticleServices implements ArticleContract
                 $oldCategoryNames = $article->categories()->orderBy('name')->pluck('name')->values()->all();
 
                 $article->fill($attributes);
-                $article->save();
+                $article->updated_by = $actor->id;
+
+                $trackedFields = [
+                    'author_id', 'title', 'slug', 'excerpt', 'status', 'is_featured',
+                    'allow_comments', 'tags', 'reading_time_minutes', 'featured_image_path',
+                    'featured_image_alt', 'featured_image_caption', 'meta_title',
+                    'meta_description', 'published_at',
+                ];
+
+                $contentChanged = $article->isDirty('content');
+                $oldWordCount = $contentChanged ? Article::countWords((string) $article->getOriginal('content')) : null;
+                $newWordCount = $contentChanged ? Article::countWords((string) $article->content) : null;
+
+                $dirtyTracked = array_values(array_filter(
+                    $trackedFields,
+                    static fn (string $field): bool => $article->isDirty($field),
+                ));
+
+                $oldChanges = [];
+                $newChanges = [];
+
+                foreach ($dirtyTracked as $field) {
+                    $oldChanges[$field] = $article->getOriginal($field);
+                    $newChanges[$field] = $article->getAttribute($field);
+                }
+
+                if ($contentChanged) {
+                    $oldChanges['content_words'] = $oldWordCount;
+                    $newChanges['content_words'] = $newWordCount;
+                }
+
+                // Suppress automatic LogsActivity update row so content + metadata changes log as ONE complete entry.
+                Activity::withoutLogging(static function () use ($article): void {
+                    $article->save();
+                });
+
+                if ($dirtyTracked !== [] || $contentChanged) {
+                    $eventName = $contentChanged && $dirtyTracked === [] ? 'content_updated' : 'updated';
+                    $description = $eventName === 'content_updated'
+                        ? "Updated content of article '{$article->title}'."
+                        : "Updated article '{$article->title}'.";
+
+                    activity('articles')
+                        ->performedOn($article)
+                        ->causedBy($actor)
+                        ->event($eventName)
+                        ->withChanges([
+                            'old' => $oldChanges,
+                            'attributes' => $newChanges,
+                        ])
+                        ->withProperties($contentChanged ? ['content_changed' => true] : [])
+                        ->log($description);
+                }
 
                 $newCategoryIds = $categories->pluck('id')->all();
                 $newCategoryNames = $categories->pluck('name')->values()->all();
@@ -772,6 +831,7 @@ class ArticleServices implements ArticleContract
                     'edit_request_reviewed_by' => $actor->id,
                     'edit_request_reviewed_at' => now(),
                     'edit_request_rejection_reason' => null,
+                    'deleted_by' => $actor->id,
                 ])->save();
 
                 activity('articles')
@@ -884,7 +944,8 @@ class ArticleServices implements ArticleContract
             throw new InvalidArgumentException('Artikel yang sudah terbit hanya dapat dihapus oleh admin.');
         }
 
-        DB::transaction(function () use ($article): void {
+        DB::transaction(function () use ($actor, $article): void {
+            $article->forceFill(['deleted_by' => $actor->id])->saveQuietly();
             $article->delete();
         });
     }
@@ -903,6 +964,7 @@ class ArticleServices implements ArticleContract
         }
 
         return DB::transaction(function () use ($article): Article {
+            $article->forceFill(['deleted_by' => null])->saveQuietly();
             $article->restore();
 
             return $article->refresh();
@@ -945,8 +1007,9 @@ class ArticleServices implements ArticleContract
             throw new InvalidArgumentException('Tidak ada artikel yang diizinkan untuk dihapus. Artikel yang sudah terbit hanya dapat dihapus oleh admin.');
         }
 
-        return DB::transaction(function () use ($authorized): int {
+        return DB::transaction(function () use ($actor, $authorized): int {
             foreach ($authorized as $article) {
+                $article->forceFill(['deleted_by' => $actor->id])->saveQuietly();
                 $article->delete();
             }
 
@@ -1069,6 +1132,12 @@ class ArticleServices implements ArticleContract
 
             $article->status = $targetStatus;
             $article->published_at = $publishedAt;
+
+            if ($targetStatus === ArticleStatus::Published) {
+                $article->published_by = $actor->id;
+            } elseif ($event === 'unpublished') {
+                $article->published_by = null;
+            }
 
             if ($clearEditRequest) {
                 $this->clearEditRequestAttributes($article);

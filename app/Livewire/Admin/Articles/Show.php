@@ -5,10 +5,12 @@ namespace App\Livewire\Admin\Articles;
 use App\Enums\ArticleEditRequestStatus;
 use App\Enums\ArticleRequestType;
 use App\Enums\ArticleStatus;
+use App\Enums\UserPermission;
 use App\Livewire\Admin\Articles\Concerns\ManagesEditRequests;
 use App\Livewire\Concerns\HandlesActionErrors;
 use App\Models\Article;
 use App\Models\User;
+use App\Services\ActivityLog\ActivityLogContract;
 use App\Services\Article\ArticleContract;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -25,18 +27,44 @@ class Show extends Component
 
     public int $articleId;
 
+    public string $historyFilter = 'all';
+
+    public int $historyLimit = 10;
+
     public string $statusMessage = '';
 
     public string $errorMessage = '';
 
     private ArticleContract $articleService;
 
+    private ActivityLogContract $activityLogService;
+
     /**
-     * Inject the article service contract on every Livewire request.
+     * Inject the article and activity log service contracts on every Livewire request.
      */
-    public function boot(ArticleContract $articleService): void
+    public function boot(ArticleContract $articleService, ActivityLogContract $activityLogService): void
     {
         $this->articleService = $articleService;
+        $this->activityLogService = $activityLogService;
+    }
+
+    /**
+     * Filter the article history timeline by action group.
+     */
+    public function setHistoryFilter(string $group): void
+    {
+        $this->resolveAuthorizedArticle();
+        $this->historyFilter = in_array($group, ['all', 'edit', 'publish', 'request', 'delete'], true) ? $group : 'all';
+        $this->historyLimit = 10;
+    }
+
+    /**
+     * Load additional history entries into the article timeline.
+     */
+    public function loadMoreHistory(): void
+    {
+        $this->resolveAuthorizedArticle();
+        $this->historyLimit = min(100, $this->historyLimit + 10);
     }
 
     /**
@@ -152,6 +180,7 @@ class Show extends Component
 
         $renderedHtml = Article::renderSafeMarkdown($record->content);
         $wordCount = Article::countWords($record->content);
+        $timeline = $this->activityLogService->getTimelineForSubject($record, $this->historyLimit, $this->historyFilter);
 
         return view('livewire.admin.articles.show', [
             'article' => $record,
@@ -159,6 +188,10 @@ class Show extends Component
             'coverUrl' => $coverUrl,
             'renderedHtml' => $renderedHtml,
             'wordCount' => $wordCount,
+            'historyItems' => $timeline['items'],
+            'historyTotal' => $timeline['total'],
+            'historyHasMore' => $timeline['has_more'],
+            'canViewGlobalActivityLogs' => $actor->can(UserPermission::ViewActivityLogs->value),
             'canUpdate' => Gate::forUser($actor)->allows('update', $record),
             'canDelete' => Gate::forUser($actor)->allows('delete', $record),
             'canRestore' => Gate::forUser($actor)->allows('restore', $record),

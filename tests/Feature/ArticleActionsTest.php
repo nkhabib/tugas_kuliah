@@ -114,7 +114,7 @@ class ArticleActionsTest extends TestCase
 
         Livewire::test(ArticleShow::class, ['article' => $article->id])
             ->assertSee('Publish Sekarang')
-            ->assertDontSee('Ajukan Publish')
+            ->assertDontSee('data-confirm-title="Ajukan Publish?"', false)
             ->call('publishNow')
             ->assertDispatched('swal-notify');
 

@@ -231,6 +231,7 @@ window.articleEditor = (wire, config = {}) => {
     return {
         tab: 'visual',
         isUploadingImages: false,
+        isSaving: false,
 
         async init() {
             const host = this.$refs.ckeditorHost;
@@ -376,58 +377,64 @@ window.articleEditor = (wire, config = {}) => {
         },
 
         async handleSaveSubmit() {
-            if (this.isUploadingImages) return;
+            if (this.isUploadingImages || this.isSaving) return;
 
-            let markdown = this.currentMarkdown();
-            const blobMatches = Array.from(new Set(markdown.match(BLOB_URL_REGEX) ?? []));
-            const activeUploads = blobMatches
-                .map((blobUrl) => ({ blobUrl, file: pendingImages.get(blobUrl) }))
-                .filter((entry) => Boolean(entry.file));
+            this.isSaving = true;
 
-            // Upload only images that are still referenced in the article content at save time.
-            if (activeUploads.length > 0) {
-                this.isUploadingImages = true;
-                const uploadedFilenames = [];
+            try {
+                let markdown = this.currentMarkdown();
+                const blobMatches = Array.from(new Set(markdown.match(BLOB_URL_REGEX) ?? []));
+                const activeUploads = blobMatches
+                    .map((blobUrl) => ({ blobUrl, file: pendingImages.get(blobUrl) }))
+                    .filter((entry) => Boolean(entry.file));
 
-                try {
-                    for (const { blobUrl, file } of activeUploads) {
-                        const result = await uploadSingleImage(file);
-                        markdown = markdown.split(blobUrl).join(result.url);
-                        URL.revokeObjectURL(blobUrl);
-                        pendingImages.delete(blobUrl);
-                        if (result.filename) {
-                            uploadedFilenames.push(result.filename);
+                // Upload only images that are still referenced in the article content at save time.
+                if (activeUploads.length > 0) {
+                    this.isUploadingImages = true;
+                    const uploadedFilenames = [];
+
+                    try {
+                        for (const { blobUrl, file } of activeUploads) {
+                            const result = await uploadSingleImage(file);
+                            markdown = markdown.split(blobUrl).join(result.url);
+                            URL.revokeObjectURL(blobUrl);
+                            pendingImages.delete(blobUrl);
+                            if (result.filename) {
+                                uploadedFilenames.push(result.filename);
+                            }
                         }
-                    }
 
-                    // Keep editor in sync with real server URLs so failed form validation does not re-upload.
-                    if (editorInstance) {
-                        editorInstance.setData(markdown);
-                    }
-                    if (this.$refs.contentEditor) {
-                        this.$refs.contentEditor.value = markdown;
-                    }
+                        // Keep editor in sync with real server URLs so failed form validation does not re-upload.
+                        if (editorInstance) {
+                            editorInstance.setData(markdown);
+                        }
+                        if (this.$refs.contentEditor) {
+                            this.$refs.contentEditor.value = markdown;
+                        }
 
-                    for (const filename of uploadedFilenames) {
-                        await wire.registerUploadedInlineImage(filename);
+                        for (const filename of uploadedFilenames) {
+                            await wire.registerUploadedInlineImage(filename);
+                        }
+                    } catch (error) {
+                        notifyError(error?.message ?? 'Gagal mengunggah gambar ke server.');
+                        return;
+                    } finally {
+                        this.isUploadingImages = false;
                     }
-                } catch (error) {
-                    notifyError(error?.message ?? 'Gagal mengunggah gambar ke server.');
-                    return;
-                } finally {
-                    this.isUploadingImages = false;
                 }
-            }
 
-            // Guard against any stale unresolvable blob: URLs left behind.
-            const leftoverBlobs = markdown.match(BLOB_URL_REGEX) ?? [];
-            if (leftoverBlobs.length > 0) {
-                notifyError('Ada gambar sementara yang tidak dapat diunggah. Hapus lalu sisipkan ulang gambar tersebut.');
-                return;
-            }
+                // Guard against any stale unresolvable blob: URLs left behind.
+                const leftoverBlobs = markdown.match(BLOB_URL_REGEX) ?? [];
+                if (leftoverBlobs.length > 0) {
+                    notifyError('Ada gambar sementara yang tidak dapat diunggah. Hapus lalu sisipkan ulang gambar tersebut.');
+                    return;
+                }
 
-            wire.set('content', markdown, false);
-            await wire.save();
+                wire.set('content', markdown, false);
+                await wire.save();
+            } finally {
+                this.isSaving = false;
+            }
         },
 
         resetEditor() {

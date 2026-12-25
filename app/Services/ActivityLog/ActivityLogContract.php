@@ -81,4 +81,12 @@ interface ActivityLogContract
      * Find a single activity log entry with its causer and subject relations.
      */
     public function findById(int $id): ?Activity;
+
+    /**
+     * Retrieve a clean chronological timeline for a specific subject model (latest first),
+     * filtering out redundant low-level update rows that duplicate domain events.
+     *
+     * @return array{items: Collection<int, Activity>, total: int, has_more: bool}
+     */
+    public function getTimelineForSubject(Model $subject, int $limit = 10, string $group = 'all'): array;
 }
