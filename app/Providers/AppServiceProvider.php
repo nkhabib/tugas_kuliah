@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Middleware\EnsureAdminRole;
 use App\Listeners\LogAuthActivity;
 use App\Models\User;
+use App\Services\Advertisement\AdvertisementContract;
 use App\Services\SiteSetting\SiteSettingContract;
 use App\Support\ActivityLogSanitizer;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -55,6 +56,10 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer(['welcome', 'layouts.public', 'layouts.app', 'layouts.auth', 'components.admin.sidebar'], function (BladeView $view): void {
             $view->with('siteSettings', app(SiteSettingContract::class)->get());
+        });
+
+        View::composer(['welcome', 'layouts.public'], function (BladeView $view): void {
+            $view->with('adSlots', app(AdvertisementContract::class)->getActiveSlotsForHomepage());
         });
 
         Livewire::addPersistentMiddleware([

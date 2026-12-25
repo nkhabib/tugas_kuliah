@@ -82,6 +82,7 @@ class SitemapServices implements SitemapContract
             'User-agent: *',
             'Allow: /',
             'Disallow: /khabib',
+            'Disallow: /ads/*/click',
             '',
             'Sitemap: '.$sitemapUrl,
             '',

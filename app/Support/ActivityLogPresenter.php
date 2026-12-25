@@ -20,6 +20,7 @@ class ActivityLogPresenter
             'permissions' => 'Izin',
             'users' => 'User',
             'categories' => 'Kategori Artikel',
+            'advertisements' => 'Iklan',
             'settings' => 'Konfigurasi Website',
             'articles' => 'Artikel',
             null, '' => 'Umum',

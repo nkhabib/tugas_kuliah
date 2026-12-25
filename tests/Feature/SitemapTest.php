@@ -92,6 +92,7 @@ class SitemapTest extends TestCase
             'User-agent: *',
             'Allow: /',
             'Disallow: /khabib',
+            'Disallow: /ads/*/click',
             '',
             'Sitemap: https://portal.example.com/sitemap.xml',
             '',

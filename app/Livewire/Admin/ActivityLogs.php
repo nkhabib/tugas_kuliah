@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Enums\UserPermission;
+use App\Models\Advertisement;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\SiteSetting;
@@ -189,6 +190,10 @@ class ActivityLogs extends Component
 
         if ($activity->subject instanceof SiteSetting) {
             return 'Konfigurasi Website';
+        }
+
+        if ($activity->subject instanceof Advertisement) {
+            return "Iklan: {$activity->subject->title}";
         }
 
         if ($activity->subject !== null && isset($activity->subject->name)) {

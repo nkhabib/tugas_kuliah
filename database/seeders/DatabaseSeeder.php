@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             CategorySeeder::class,
             SiteSettingSeeder::class,
+            AdvertisementSeeder::class,
         ]);
 
         $accounts = [

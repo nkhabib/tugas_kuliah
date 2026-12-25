@@ -2,6 +2,7 @@
     'siteSettings',
     'activeCategory' => null,
     'search' => '',
+    'topbarAd' => null,
 ])
 
 @php
@@ -38,7 +39,7 @@
                 action="{{ route('home') }}"
                 role="search"
                 aria-label="Cari artikel"
-                class="order-3 lg:order-2 w-full lg:flex-1 lg:max-w-md"
+                class="order-3 lg:order-2 w-full lg:flex-1 {{ $topbarAd ? 'lg:max-w-md' : 'lg:max-w-xl lg:mx-auto' }}"
             >
                 @if ($activeCategory)
                     <input type="hidden" name="kategori" value="{{ $activeCategory->slug }}">
@@ -65,9 +66,11 @@
             </form>
 
             {{-- Top Bar Ad Space --}}
-            <div class="hidden md:block lg:order-3 flex-1 max-w-xs xl:max-w-sm">
-                <x-ad-slot variant="topbar" label="Ruang Iklan" sizeHint="468 × 60" />
-            </div>
+            @if ($topbarAd)
+                <div class="hidden md:block lg:order-3 flex-1 max-w-xs xl:max-w-sm">
+                    <x-ad-slot :ad="$topbarAd" variant="topbar" />
+                </div>
+            @endif
 
             {{-- Right Controls: Gabung + Theme Toggle --}}
             <div class="order-2 lg:order-4 ml-auto flex items-center gap-2 shrink-0">

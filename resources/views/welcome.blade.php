@@ -1,14 +1,14 @@
 @extends('layouts.public')
 
-@section('left-rail')
-    <x-ad-slot
-        variant="sidebar-vertical"
-        label="Iklan Kiri"
-        sizeHint="160 × 600 px"
-        description="Slot iklan vertikal sisi luar kiri."
-        class="xl:min-h-[600px]"
-    />
-@endsection
+@php
+    $topbarAd = ($adSlots ?? [])['topbar'] ?? null;
+    $bannerAd = ($adSlots ?? [])['banner'] ?? null;
+    $leftRailAd = ($adSlots ?? [])['left_rail'] ?? null;
+    $rightRailTopAd = ($adSlots ?? [])['right_rail_top'] ?? null;
+    $rightRailBottomAd = ($adSlots ?? [])['right_rail_bottom'] ?? null;
+@endphp
+
+@section('left-rail')@if ($leftRailAd)<x-ad-slot :ad="$leftRailAd" variant="sidebar-vertical" class="xl:min-h-[600px]" />@endif @endsection
 
 @section('content')
     @php
@@ -24,19 +24,18 @@
     />
 
     {{-- Mobile Top Ad Slot --}}
-    <div class="md:hidden">
-        <x-ad-slot variant="topbar" label="Ruang Iklan" />
-    </div>
+    @if ($topbarAd)
+        <div class="md:hidden">
+            <x-ad-slot :ad="$topbarAd" variant="topbar" />
+        </div>
+    @endif
 
     {{-- Banner Ad Slot (Below Category Tabs) --}}
-    <section aria-label="Banner iklan utama">
-        <x-ad-slot
-            variant="banner"
-            label="Banner Iklan Utama"
-            sizeHint="970 × 120 / 1200 × 120 px"
-            description="Area banner promosi atau sponsor portal."
-        />
-    </section>
+    @if ($bannerAd)
+        <section aria-label="Banner iklan utama">
+            <x-ad-slot :ad="$bannerAd" variant="banner" />
+        </section>
+    @endif
 
     {{-- Headline / Berita Utama --}}
     @if ($search === '')
@@ -159,12 +158,9 @@
 @endsection
 
 @section('right-rail')
-    <x-ad-slot
-        variant="sidebar-box"
-        label="Iklan / Gambar"
-        sizeHint="260 × 250 px"
-        description="Slot iklan, poster, atau gambar sisi luar kanan."
-    />
+    @if ($rightRailTopAd)
+        <x-ad-slot :ad="$rightRailTopAd" variant="sidebar-box" />
+    @endif
 
     <section
         aria-labelledby="side-articles-heading"
@@ -195,10 +191,7 @@
         @endif
     </section>
 
-    <x-ad-slot
-        variant="sidebar-box"
-        label="Ruang Promosi"
-        sizeHint="300 × 250 px"
-        description="Slot tambahan untuk banner partner atau galeri."
-    />
+    @if ($rightRailBottomAd)
+        <x-ad-slot :ad="$rightRailBottomAd" variant="sidebar-box" />
+    @endif
 @endsection
