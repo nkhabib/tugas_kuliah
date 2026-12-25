@@ -15,6 +15,21 @@
     })"
     x-on:article-reset-editor.window="resetEditor()"
 >
+    {{-- Floating saving/upload loading indicator --}}
+    <div
+        x-show="isSaving || isUploadingImages"
+        x-cloak
+        role="status"
+        aria-live="polite"
+        class="fixed bottom-5 right-5 z-50 inline-flex items-center gap-3 rounded-xl border border-indigo-400/50 dark:border-indigo-500/50 bg-slate-900/95 dark:bg-slate-800/95 px-4 py-3 text-sm font-medium text-slate-50 shadow-xl shadow-slate-900/30 backdrop-blur-sm"
+    >
+        <svg class="h-4 w-4 animate-spin text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+            <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
+        </svg>
+        <span x-text="isUploadingImages ? 'Mengunggah gambar artikel...' : 'Menyimpan artikel...'"></span>
+    </div>
+
     {{-- Page header strip --}}
     <div class="ui-surface flex flex-col gap-4 rounded-xl border border-slate-300/80 dark:border-slate-800 bg-[#f5f7fb] dark:bg-slate-900 p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div class="min-w-0">
@@ -77,6 +92,8 @@
                 :form="$formId"
                 variant="primary"
                 loadingTarget="save"
+                loadingText="Menyimpan..."
+                x-bind:disabled="isSaving || isUploadingImages"
             >
                 <x-admin.icon name="check" class="w-4 h-4" />
                 {{ $submitLabel }}
@@ -729,6 +746,8 @@
                         type="submit"
                         variant="primary"
                         loadingTarget="save"
+                        loadingText="Menyimpan..."
+                        x-bind:disabled="isSaving || isUploadingImages"
                         class="w-full"
                     >
                         <x-admin.icon name="check" class="w-4 h-4" />

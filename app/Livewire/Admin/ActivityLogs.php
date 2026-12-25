@@ -8,9 +8,9 @@ use App\Models\Category;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Services\ActivityLog\ActivityLogContract;
+use App\Support\ActivityLogPresenter;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -145,18 +145,7 @@ class ActivityLogs extends Component
      */
     public function logNameLabel(?string $logName): string
     {
-        return match ($logName) {
-            'auth' => 'Autentikasi',
-            'profile' => 'Profil',
-            'roles' => 'Role',
-            'permissions' => 'Izin',
-            'users' => 'User',
-            'categories' => 'Kategori Artikel',
-            'settings' => 'Konfigurasi Website',
-            'articles' => 'Artikel',
-            null, '' => 'Umum',
-            default => Str::headline($logName),
-        };
+        return ActivityLogPresenter::logNameLabel($logName);
     }
 
     /**
@@ -164,41 +153,7 @@ class ActivityLogs extends Component
      */
     public function eventLabel(?string $event): string
     {
-        return match ($event) {
-            'login' => 'Login',
-            'login_failed' => 'Login Gagal',
-            'logout' => 'Logout',
-            'password_reset_requested' => 'Minta Reset Password',
-            'password_reset' => 'Reset Password',
-            'password_updated' => 'Ubah Password',
-            'created' => 'Dibuat',
-            'updated' => 'Diperbarui',
-            'deleted' => 'Dihapus',
-            'permissions_synced' => 'Sinkronisasi Izin',
-            'access_updated' => 'Ubah Hak Akses',
-            'categories_assigned' => 'Pilih Kategori',
-            'published' => 'Diterbitkan',
-            'unpublished' => 'Batal Terbit',
-            'publish_requested' => 'Ajukan Publish',
-            'publish_request_cancelled' => 'Batal Ajukan Publish',
-            'publish_rejected' => 'Pengajuan Publish Ditolak',
-            'edit_requested' => 'Ajukan Edit',
-            'edit_request_cancelled' => 'Batal Ajukan Edit',
-            'edit_request_approved' => 'Izin Edit Disetujui',
-            'edit_request_rejected' => 'Izin Edit Ditolak',
-            'unpublish_requested' => 'Ajukan Unpublish',
-            'unpublish_request_cancelled' => 'Batal Ajukan Unpublish',
-            'unpublish_request_approved' => 'Unpublish Disetujui',
-            'unpublish_request_rejected' => 'Unpublish Ditolak',
-            'delete_requested' => 'Ajukan Hapus',
-            'delete_request_cancelled' => 'Batal Ajukan Hapus',
-            'delete_request_approved' => 'Hapus Disetujui',
-            'delete_request_rejected' => 'Hapus Ditolak',
-            'restored' => 'Dipulihkan',
-            'force_deleted' => 'Hapus Permanen',
-            null, '' => 'Aktivitas',
-            default => Str::headline($event),
-        };
+        return ActivityLogPresenter::eventLabel($event);
     }
 
     /**
@@ -206,12 +161,7 @@ class ActivityLogs extends Component
      */
     public function eventBadgeVariant(?string $event): string
     {
-        return match ($event) {
-            'login', 'created', 'edit_request_approved', 'unpublish_request_approved', 'delete_request_approved' => 'success',
-            'login_failed', 'deleted', 'publish_rejected', 'edit_request_rejected', 'unpublish_request_rejected', 'delete_request_rejected' => 'danger',
-            'logout', 'password_reset_requested', 'password_reset', 'password_updated', 'permissions_synced', 'access_updated', 'edit_requested', 'unpublish_requested', 'delete_requested' => 'accent',
-            default => 'neutral',
-        };
+        return ActivityLogPresenter::eventBadgeVariant($event);
     }
 
     /**

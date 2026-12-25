@@ -146,6 +146,78 @@ class ActivityLogServices implements ActivityLogContract
     }
 
     /**
+     * {@inheritDoc}
+     */
+    public function getTimelineForSubject(Model $subject, int $limit = 10, string $group = 'all'): array
+    {
+        $groupEvents = match ($group) {
+            'edit' => ['created', 'updated', 'content_updated', 'categories_assigned'],
+            'publish' => ['published', 'unpublished', 'publish_requested', 'publish_request_cancelled', 'publish_rejected'],
+            'request' => [
+                'publish_requested', 'publish_request_cancelled', 'publish_rejected',
+                'edit_requested', 'edit_request_cancelled', 'edit_request_approved', 'edit_request_rejected',
+                'unpublish_requested', 'unpublish_request_cancelled', 'unpublish_request_approved', 'unpublish_request_rejected',
+                'delete_requested', 'delete_request_cancelled', 'delete_request_approved', 'delete_request_rejected',
+            ],
+            'delete' => ['deleted', 'restored', 'force_deleted'],
+            default => null,
+        };
+
+        $query = Activity::query()
+            ->with(['causer'])
+            ->where('subject_type', $subject->getMorphClass())
+            ->where('subject_id', $subject->getKey())
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        if ($groupEvents !== null) {
+            $query->whereIn('event', $groupEvents);
+        }
+
+        // Fetch rows cleanly and skip redundant automatic "updated" entries that only touched status/request columns
+        // because dedicated domain events (published, edit_requested, etc.) already describe those actions clearly.
+        $redundantKeys = [
+            'status',
+            'published_at',
+            'updated_at',
+            'edit_request_status',
+            'edit_request_type',
+            'edit_request_reason',
+            'edit_requested_by',
+            'edit_requested_at',
+            'edit_request_reviewed_by',
+            'edit_request_reviewed_at',
+            'edit_request_rejection_reason',
+        ];
+
+        $all = $query->get()->reject(static function (Activity $activity) use ($redundantKeys): bool {
+            if ($activity->event !== 'updated') {
+                return false;
+            }
+
+            $changes = $activity->attribute_changes?->toArray() ?? [];
+            $attributes = is_array($changes['attributes'] ?? null) ? $changes['attributes'] : [];
+
+            if ($attributes === []) {
+                return true;
+            }
+
+            $meaningful = array_diff(array_keys($attributes), $redundantKeys);
+
+            return $meaningful === [];
+        })->values();
+
+        $safeLimit = max(1, min(100, $limit));
+        $total = $all->count();
+
+        return [
+            'items' => $all->take($safeLimit)->values(),
+            'total' => $total,
+            'has_more' => $total > $safeLimit,
+        ];
+    }
+
+    /**
      * Build the base filtered query for activity log listing and stats.
      *
      * @param  array{

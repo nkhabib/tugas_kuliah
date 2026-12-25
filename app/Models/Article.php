@@ -21,6 +21,7 @@ use Spatie\Activitylog\Support\LogOptions;
 #[ObservedBy([ArticleObserver::class])]
 #[Fillable([
     'author_id',
+    'updated_by',
     'title',
     'slug',
     'excerpt',
@@ -45,6 +46,8 @@ use Spatie\Activitylog\Support\LogOptions;
     'meta_title',
     'meta_description',
     'published_at',
+    'published_by',
+    'deleted_by',
 ])]
 class Article extends Model
 {
@@ -279,6 +282,36 @@ class Article extends Model
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'author_id');
+    }
+
+    /**
+     * Get the user who last edited this article.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function editor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /**
+     * Get the user who published this article.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function publisher(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'published_by');
+    }
+
+    /**
+     * Get the user who moved this article to the trash.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function deleter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by');
     }
 
     /**
