@@ -135,7 +135,12 @@ class Advertisements extends Component
 
     public function updatedSizeHint(): void
     {
-        $this->sizeHintManuallyEdited = trim($this->size_hint) !== '';
+        $trimmed = trim($this->size_hint);
+        $defaultForPlacement = in_array($this->placement, AdPlacement::values(), true)
+            ? AdPlacement::from($this->placement)->defaultSizeHint()
+            : '';
+
+        $this->sizeHintManuallyEdited = $trimmed !== '' && $trimmed !== $defaultForPlacement;
     }
 
     /**
@@ -213,7 +218,9 @@ class Advertisements extends Component
         $this->description = (string) ($ad->description ?? '');
         $this->sponsor_name = (string) ($ad->sponsor_name ?? '');
         $this->badge_label = (string) ($ad->badge_label ?? '');
-        $this->size_hint = (string) ($ad->size_hint ?? $ad->placement->defaultSizeHint());
+        $defaultSizeHint = $ad->placement->defaultSizeHint();
+        $savedSizeHint = trim((string) ($ad->size_hint ?? ''));
+        $this->size_hint = $savedSizeHint !== '' ? $savedSizeHint : $defaultSizeHint;
         $this->alt_text = (string) ($ad->alt_text ?? '');
         $this->link_url = (string) ($ad->link_url ?? '');
         $this->cta_text = (string) ($ad->cta_text ?? '');
@@ -225,7 +232,7 @@ class Advertisements extends Component
         $this->starts_at = $ad->starts_at?->format('Y-m-d\TH:i') ?? '';
         $this->ends_at = $ad->ends_at?->format('Y-m-d\TH:i') ?? '';
         $this->currentBannerUrl = $ad->bannerUrl();
-        $this->sizeHintManuallyEdited = trim($this->size_hint) !== '';
+        $this->sizeHintManuallyEdited = $savedSizeHint !== '' && $savedSizeHint !== $defaultSizeHint;
         $this->showFormModal = true;
     }
 
@@ -270,6 +277,42 @@ class Advertisements extends Component
 
         $validated = $this->validate($this->formRules(), $this->formMessages());
         $banner = $this->bannerFile instanceof UploadedFile ? $this->bannerFile : null;
+        $targetPlacement = AdPlacement::from($validated['placement']);
+
+        if ($banner instanceof UploadedFile) {
+            $realPath = $banner->getRealPath();
+            $dimensions = (is_string($realPath) && is_file($realPath)) ? @getimagesize($realPath) : false;
+
+            if ($dimensions !== false) {
+                $dimensionError = $targetPlacement->validateBannerDimensions((int) $dimensions[0], (int) $dimensions[1]);
+
+                if ($dimensionError !== null) {
+                    $this->addError('bannerFile', $dimensionError);
+                    $this->notifyError($dimensionError, 'Ukuran Banner Tidak Sesuai');
+
+                    return;
+                }
+            }
+        } elseif ($isEditing && ! $this->removeBanner) {
+            $currentAd = $this->advertisementService->findById((int) $this->editingAdId);
+
+            if ($currentAd !== null && $currentAd->placement !== $targetPlacement && $currentAd->hasBanner()) {
+                $resolved = $this->advertisementService->resolveBannerImage($currentAd);
+                $dimensions = ($resolved !== null) ? @getimagesize($resolved['path']) : false;
+
+                if ($dimensions !== false) {
+                    $dimensionError = $targetPlacement->validateBannerDimensions((int) $dimensions[0], (int) $dimensions[1]);
+
+                    if ($dimensionError !== null) {
+                        $message = $dimensionError.' Unggah banner baru sesuai ukuran atau hapus banner lama terlebih dahulu.';
+                        $this->addError('bannerFile', $message);
+                        $this->notifyError($message, 'Ukuran Banner Tidak Sesuai');
+
+                        return;
+                    }
+                }
+            }
+        }
 
         $payload = [
             'placement' => $validated['placement'],

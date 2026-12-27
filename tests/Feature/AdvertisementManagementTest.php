@@ -289,17 +289,29 @@ class AdvertisementManagementTest extends TestCase
             ->assertSee($rightAd->title);
     }
 
-    public function test_schedule_and_priority_control_which_ad_renders_on_homepage(): void
+    public function test_schedule_and_priority_rotate_randomly_from_top_three_live_ads(): void
     {
-        Advertisement::factory()->forPlacement(AdPlacement::Banner)->create([
-            'title' => 'Iklan Prioritas Rendah',
-            'priority' => 1,
-            'is_active' => true,
+        $topAds = collect([
+            Advertisement::factory()->forPlacement(AdPlacement::Banner)->create([
+                'title' => 'Iklan Top 1',
+                'priority' => 30,
+                'is_active' => true,
+            ]),
+            Advertisement::factory()->forPlacement(AdPlacement::Banner)->create([
+                'title' => 'Iklan Top 2',
+                'priority' => 20,
+                'is_active' => true,
+            ]),
+            Advertisement::factory()->forPlacement(AdPlacement::Banner)->create([
+                'title' => 'Iklan Top 3',
+                'priority' => 10,
+                'is_active' => true,
+            ]),
         ]);
 
         Advertisement::factory()->forPlacement(AdPlacement::Banner)->create([
-            'title' => 'Iklan Prioritas Tinggi',
-            'priority' => 10,
+            'title' => 'Iklan Peringkat 4',
+            'priority' => 1,
             'is_active' => true,
         ]);
 
@@ -317,11 +329,24 @@ class AdvertisementManagementTest extends TestCase
             'ends_at' => now()->subMinute(),
         ]);
 
-        $this->get(route('home'))->assertOk()
-            ->assertSee('Iklan Prioritas Tinggi')
-            ->assertDontSee('Iklan Prioritas Rendah')
-            ->assertDontSee('Iklan Masa Depan')
-            ->assertDontSee('Iklan Sudah Berakhir');
+        $service = app(AdvertisementContract::class);
+        $allowedIds = $topAds->pluck('id')->all();
+        $seenIds = [];
+
+        for ($i = 0; $i < 40; $i++) {
+            $selected = $service->getActiveSlotsForHomepage()[AdPlacement::Banner->value];
+            $this->assertNotNull($selected);
+            $this->assertContains($selected->id, $allowedIds);
+            $seenIds[$selected->id] = true;
+        }
+
+        // Across 40 requests, rotation should pick more than one of the top 3 ads
+        $this->assertGreaterThan(1, count($seenIds));
+
+        $homeHtml = $this->get(route('home'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('Iklan Peringkat 4', $homeHtml);
+        $this->assertStringNotContainsString('Iklan Masa Depan', $homeHtml);
+        $this->assertStringNotContainsString('Iklan Sudah Berakhir', $homeHtml);
     }
 
     public function test_validation_and_security_reject_invalid_urls_schedules_svg_and_trailing_php_payloads(): void
@@ -449,5 +474,130 @@ class AdvertisementManagementTest extends TestCase
         } catch (InvalidArgumentException $exception) {
             $this->assertStringContainsString('wajib diisi', $exception->getMessage());
         }
+    }
+
+    public function test_multiple_ads_are_allowed_per_placement_with_strict_per_slot_banner_dimensions(): void
+    {
+        Storage::fake(Advertisement::STORAGE_DISK);
+        $this->seed(RolePermissionSeeder::class);
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+
+        // Two ads in the same Banner slot are allowed
+        Livewire::test(Advertisements::class)
+            ->call('openCreateModal', AdPlacement::Banner->value)
+            ->set('title', 'Banner Kampanye A')
+            ->set('priority', 10)
+            ->set('bannerFile', UploadedFile::fake()->image('banner-a.png', 1200, 120))
+            ->call('save')
+            ->assertHasNoErrors();
+
+        Livewire::test(Advertisements::class)
+            ->call('openCreateModal', AdPlacement::Banner->value)
+            ->set('title', 'Banner Kampanye B')
+            ->set('priority', 5)
+            ->set('bannerFile', UploadedFile::fake()->image('banner-b.png', 970, 150))
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(2, Advertisement::query()->where('placement', AdPlacement::Banner->value)->count());
+
+        // Summary card shows rotation badge when >=2 live ads exist in the same slot
+        Livewire::test(Advertisements::class)
+            ->assertSee('Rotasi 2');
+
+        // Reject mismatched dimensions on CREATE for every placement
+        Livewire::test(Advertisements::class)
+            ->call('openCreateModal', AdPlacement::Topbar->value)
+            ->set('title', 'Topbar Salah Ukuran')
+            ->set('bannerFile', UploadedFile::fake()->image('bad-topbar.png', 200, 200))
+            ->call('save')
+            ->assertHasErrors(['bannerFile'])
+            ->assertDispatched('swal-notify', icon: 'error', title: 'Ukuran Banner Tidak Sesuai');
+
+        Livewire::test(Advertisements::class)
+            ->call('openCreateModal', AdPlacement::Banner->value)
+            ->set('title', 'Banner Salah Orientasi')
+            ->set('bannerFile', UploadedFile::fake()->image('bad-banner.png', 160, 600))
+            ->call('save')
+            ->assertHasErrors(['bannerFile'])
+            ->assertDispatched('swal-notify', icon: 'error', title: 'Ukuran Banner Tidak Sesuai');
+
+        Livewire::test(Advertisements::class)
+            ->call('openCreateModal', AdPlacement::LeftRail->value)
+            ->set('title', 'Sidebar Kiri Terlalu Lebar')
+            ->set('bannerFile', UploadedFile::fake()->image('bad-left.png', 1200, 120))
+            ->call('save')
+            ->assertHasErrors(['bannerFile'])
+            ->assertDispatched('swal-notify', icon: 'error', title: 'Ukuran Banner Tidak Sesuai');
+
+        Livewire::test(Advertisements::class)
+            ->call('openCreateModal', AdPlacement::RightRailTop->value)
+            ->set('title', 'Sidebar Kanan Terlalu Besar')
+            ->set('bannerFile', UploadedFile::fake()->image('bad-right.png', 800, 800))
+            ->call('save')
+            ->assertHasErrors(['bannerFile'])
+            ->assertDispatched('swal-notify', icon: 'error', title: 'Ukuran Banner Tidak Sesuai');
+
+        // Valid vertical banner on LeftRail succeeds
+        Livewire::test(Advertisements::class)
+            ->call('openCreateModal', AdPlacement::LeftRail->value)
+            ->set('title', 'Sidebar Kiri Valid')
+            ->set('bannerFile', UploadedFile::fake()->image('left-valid.png', 160, 600))
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $leftAd = Advertisement::query()->where('title', 'Sidebar Kiri Valid')->firstOrFail();
+
+        // Moving LeftRail ad (160x600) to Banner slot WITHOUT replacing banner is rejected on EDIT
+        // and size_hint updates automatically to follow the selected placement
+        Livewire::test(Advertisements::class)
+            ->call('openEditModal', $leftAd->id)
+            ->assertSet('size_hint', AdPlacement::LeftRail->defaultSizeHint())
+            ->set('placement', AdPlacement::Banner->value)
+            ->assertSet('size_hint', AdPlacement::Banner->defaultSizeHint())
+            ->call('save')
+            ->assertHasErrors(['bannerFile'])
+            ->assertDispatched('swal-notify', icon: 'error', title: 'Ukuran Banner Tidak Sesuai');
+
+        // Moving LeftRail ad to Banner slot WITH a valid 1200x120 banner succeeds
+        Livewire::test(Advertisements::class)
+            ->call('openEditModal', $leftAd->id)
+            ->set('placement', AdPlacement::Banner->value)
+            ->set('bannerFile', UploadedFile::fake()->image('new-banner.png', 1200, 120))
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(AdPlacement::Banner, $leftAd->fresh()->placement);
+
+        // Service layer also rejects wrong dimensions (defense in depth)
+        $service = app(AdvertisementContract::class);
+
+        try {
+            $service->create(
+                ['placement' => AdPlacement::Topbar->value, 'title' => 'Bad Topbar Service'],
+                UploadedFile::fake()->image('bad-service.png', 100, 100),
+            );
+            $this->fail('Expected InvalidArgumentException for invalid banner dimensions.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('Ukuran banner', $exception->getMessage());
+        }
+    }
+
+    public function test_global_centered_loading_overlay_is_present_on_admin_and_auth_layouts(): void
+    {
+        $this->get(route('admin.login'))
+            ->assertOk()
+            ->assertSee('id="global-loading-overlay"', false)
+            ->assertDontSee('wire:loading.remove', false);
+
+        $this->seed(RolePermissionSeeder::class);
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)
+            ->get(route('admin.advertisements.index'))
+            ->assertOk()
+            ->assertSee('id="global-loading-overlay"', false)
+            ->assertDontSee('wire:loading.remove', false);
     }
 }

@@ -34,19 +34,29 @@
             'sidebar-box' => 'max-h-[320px] w-full',
             default => 'max-h-[220px] w-full',
         };
+
+        $animationDelay = match ($resolvedVariant) {
+            'banner' => '0s',
+            'sidebar-vertical' => '0.9s',
+            'topbar' => '1.8s',
+            'sidebar-box' => '2.7s',
+            default => '0.4s',
+        };
     @endphp
 
     @if ($bannerUrl)
         <aside
             role="complementary"
             aria-label="{{ $label }}"
+            style="--ad-delay: {{ $animationDelay }};"
             {{ $attributes->merge([
-                'class' => 'pub-ad-banner relative overflow-hidden rounded-xl border border-slate-300/80 dark:border-slate-700/80 bg-[#f5f7fb] dark:bg-slate-900 shadow-sm transition hover:border-indigo-400/70 dark:hover:border-indigo-500/60',
+                'class' => 'pub-ad-banner relative flex flex-col overflow-hidden rounded-xl border border-slate-300/80 dark:border-slate-700/80 bg-[#f5f7fb] dark:bg-slate-900 shadow-sm hover:border-indigo-400/80 dark:hover:border-indigo-400/70',
             ]) }}
         >
             @if ($ad->show_label && ! $isTopbar)
-                <span class="pointer-events-none absolute top-2 left-2 z-10 inline-flex items-center rounded-md bg-slate-950/75 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-100 backdrop-blur-sm">
-                    {{ $badgeText }}
+                <span class="pointer-events-none absolute top-2 left-2 z-10 inline-flex items-center gap-1.5 rounded-md bg-slate-950/75 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-100 backdrop-blur-sm">
+                    <span class="pub-ad-badge-dot" aria-hidden="true"></span>
+                    <span>{{ $badgeText }}</span>
                 </span>
             @endif
 
@@ -56,30 +66,30 @@
                     target="{{ $targetAttr }}"
                     rel="{{ $relAttr }}"
                     aria-label="{{ $label }}{{ $ad->sponsor_name ? ' - '.$ad->sponsor_name : '' }}"
-                    class="group flex items-center justify-center {{ $isTopbar ? 'px-2 py-1 min-h-[44px]' : 'w-full' }} focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500"
+                    class="pub-ad-img-wrap group flex flex-1 items-center justify-center {{ $isTopbar ? 'px-2 py-1 min-h-[44px]' : 'w-full' }} focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500"
                 >
                     <img
                         src="{{ $bannerUrl }}"
                         alt="{{ $altText }}"
                         loading="{{ $isEager ? 'eager' : 'lazy' }}"
                         decoding="async"
-                        class="{{ $imageMaxHeightClass }} object-contain transition-transform duration-200 group-hover:scale-[1.01]"
+                        class="pub-ad-img {{ $imageMaxHeightClass }} object-contain"
                     >
                 </a>
             @else
-                <div class="flex items-center justify-center {{ $isTopbar ? 'px-2 py-1 min-h-[44px]' : 'w-full' }}">
+                <div class="pub-ad-img-wrap flex flex-1 items-center justify-center {{ $isTopbar ? 'px-2 py-1 min-h-[44px]' : 'w-full' }}">
                     <img
                         src="{{ $bannerUrl }}"
                         alt="{{ $altText }}"
                         loading="{{ $isEager ? 'eager' : 'lazy' }}"
                         decoding="async"
-                        class="{{ $imageMaxHeightClass }} object-contain"
+                        class="pub-ad-img {{ $imageMaxHeightClass }} object-contain"
                     >
                 </div>
             @endif
 
             @if (! $isTopbar && ($description !== '' || ($ctaText !== '' && $clickUrl)))
-                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 dark:border-slate-800 px-3 py-2 text-xs">
+                <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 dark:border-slate-800 px-3 py-2 text-xs">
                     @if ($description !== '')
                         <p class="text-slate-600 dark:text-slate-400 leading-snug line-clamp-2 min-w-0 flex-1">
                             {{ $description }}
@@ -91,9 +101,10 @@
                             href="{{ $clickUrl }}"
                             target="{{ $targetAttr }}"
                             rel="{{ $relAttr }}"
-                            class="shrink-0 inline-flex items-center gap-1 rounded-lg bg-indigo-600 dark:bg-indigo-500 px-2.5 py-1 text-[11px] font-semibold text-slate-50 hover:bg-indigo-700 dark:hover:bg-indigo-400 transition"
+                            class="pub-ad-cta shrink-0 inline-flex items-center gap-1 rounded-lg bg-indigo-600 dark:bg-indigo-500 px-2.5 py-1 text-[11px] font-semibold text-slate-50 hover:bg-indigo-700 dark:hover:bg-indigo-400 transition"
                         >
-                            {{ $ctaText }}
+                            <span>{{ $ctaText }}</span>
+                            <span class="pub-ad-cta-arrow" aria-hidden="true">&rarr;</span>
                         </a>
                     @endif
                 </div>
@@ -134,9 +145,10 @@
                         href="{{ $clickUrl }}"
                         target="{{ $targetAttr }}"
                         rel="{{ $relAttr }}"
-                        class="mt-1 inline-flex items-center gap-1 rounded-lg bg-indigo-600 dark:bg-indigo-500 px-3 py-1 text-[11px] font-semibold text-slate-50 hover:bg-indigo-700 dark:hover:bg-indigo-400 transition"
+                        class="pub-ad-cta mt-1 inline-flex items-center gap-1 rounded-lg bg-indigo-600 dark:bg-indigo-500 px-3 py-1 text-[11px] font-semibold text-slate-50 hover:bg-indigo-700 dark:hover:bg-indigo-400 transition"
                     >
-                        {{ $ctaText }}
+                        <span>{{ $ctaText }}</span>
+                        <span class="pub-ad-cta-arrow" aria-hidden="true">&rarr;</span>
                     </a>
                 @endif
             @elseif ($sizeHint)

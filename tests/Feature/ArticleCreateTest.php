@@ -588,17 +588,20 @@ class ArticleCreateTest extends TestCase
         Storage::disk(Article::STORAGE_DISK)->assertMissing(Article::INLINE_IMAGE_DIRECTORY.'/'.$silent['filename']);
     }
 
-    public function test_save_draft_button_renders_icon_and_label_inline(): void
+    public function test_save_draft_button_renders_inline_without_button_spinner_and_includes_global_loader(): void
     {
         $this->seed(RolePermissionSeeder::class);
         $author = User::factory()->creator()->create();
 
         $response = $this->actingAs($author)
             ->get(route('admin.articles.create'))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('id="global-loading-overlay"', false)
+            ->assertDontSee('wire:loading.remove wire:target="save"', false)
+            ->assertDontSee('Memproses...</button>', false);
 
         $this->assertMatchesRegularExpression(
-            '/wire:loading\.remove\s+wire:target="save"\s+class="[^"]*inline-flex[^"]*items-center[^"]*gap-2[^"]*whitespace-nowrap/',
+            '/<button[^>]*inline-flex[^>]*items-center[^>]*justify-center[^>]*gap-2[^>]*whitespace-nowrap[^>]*wire:target="save"/s',
             $response->getContent(),
         );
     }

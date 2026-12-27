@@ -33,16 +33,16 @@ interface AdvertisementContract
     public function getOverviewStats(): array;
 
     /**
-     * Resolve the single winning active & scheduled advertisement per homepage placement slot.
+     * Resolve one advertisement per homepage placement slot by picking randomly from the top 3 active & scheduled ads.
      *
      * @return array<string, ?Advertisement>
      */
     public function getActiveSlotsForHomepage(): array;
 
     /**
-     * Build a summary of all homepage placements with their currently live ad and total count.
+     * Build a summary of all homepage placements with their currently live ad count and top active candidates.
      *
-     * @return array<string, array{placement: AdPlacement, active_ad: ?Advertisement, total_count: int}>
+     * @return array<string, array{placement: AdPlacement, active_ad: ?Advertisement, existing_ad: ?Advertisement, total_count: int, live_count: int}>
      */
     public function getPlacementSummary(): array;
 
@@ -50,6 +50,11 @@ interface AdvertisementContract
      * Find an advertisement record by ID or return null.
      */
     public function findById(int $id): ?Advertisement;
+
+    /**
+     * Find the existing advertisement assigned to a placement slot, if any.
+     */
+    public function findByPlacement(string $placement): ?Advertisement;
 
     /**
      * Create a new advertisement record with optional validated banner upload.

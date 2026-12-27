@@ -93,3 +93,98 @@ if (!window.__swalNotifyListenerRegistered) {
         });
     });
 }
+
+// Global centered full-page loading overlay for Livewire action calls (buttons, forms, uploads)
+if (!window.__globalLoaderRegistered) {
+    window.__globalLoaderRegistered = true;
+
+    let activeCalls = 0;
+    let showTimer = null;
+
+    const getOverlay = () => document.getElementById('global-loading-overlay');
+
+    const showOverlay = () => {
+        const overlay = getOverlay();
+        if (!overlay) {
+            return;
+        }
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+        overlay.setAttribute('aria-hidden', 'false');
+    };
+
+    const hideOverlay = () => {
+        const overlay = getOverlay();
+        if (!overlay) {
+            return;
+        }
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+        overlay.setAttribute('aria-hidden', 'true');
+    };
+
+    const beginActionLoading = () => {
+        activeCalls += 1;
+        if (activeCalls === 1 && showTimer === null) {
+            showTimer = window.setTimeout(() => {
+                showTimer = null;
+                if (activeCalls > 0) {
+                    showOverlay();
+                }
+            }, 100);
+        }
+    };
+
+    const endActionLoading = () => {
+        activeCalls = Math.max(0, activeCalls - 1);
+        if (activeCalls === 0) {
+            if (showTimer !== null) {
+                window.clearTimeout(showTimer);
+                showTimer = null;
+            }
+            hideOverlay();
+        }
+    };
+
+    const resetActionLoading = () => {
+        activeCalls = 0;
+        if (showTimer !== null) {
+            window.clearTimeout(showTimer);
+            showTimer = null;
+        }
+        hideOverlay();
+    };
+
+    const registerLivewireLoaderHook = () => {
+        if (!window.Livewire || typeof window.Livewire.hook !== 'function' || window.__livewireLoaderHooked) {
+            return;
+        }
+
+        window.__livewireLoaderHooked = true;
+
+        window.Livewire.hook('commit', ({ commit, respond, succeed, fail }) => {
+            const hasCalls = Array.isArray(commit?.calls) && commit.calls.length > 0;
+            if (!hasCalls) {
+                return;
+            }
+
+            let finished = false;
+            const complete = () => {
+                if (finished) {
+                    return;
+                }
+                finished = true;
+                endActionLoading();
+            };
+
+            beginActionLoading();
+            respond(complete);
+            succeed(complete);
+            fail(complete);
+        });
+    };
+
+    document.addEventListener('livewire:init', registerLivewireLoaderHook);
+    document.addEventListener('livewire:navigated', resetActionLoading);
+    registerLivewireLoaderHook();
+}

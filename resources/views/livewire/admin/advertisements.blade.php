@@ -34,7 +34,7 @@
     {{-- Live Visual Overview of the 5 Homepage Ad Slots --}}
     <x-card
         title="Status 5 Posisi Iklan Halaman Utama"
-        subtitle="Saat sebuah posisi disembunyikan atau tidak memiliki iklan aktif, layout halaman utama otomatis menyesuaikan agar tetap rapi dan profesional."
+        subtitle="Satu posisi dapat memiliki lebih dari satu iklan. Sistem menampilkan 1 iklan secara acak dari 3 iklan aktif berprioritas tertinggi di setiap permintaan halaman."
     >
         <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
             @foreach ($placementSummary as $slotKey => $slotInfo)
@@ -43,6 +43,9 @@
                     $slotPlacement = $slotInfo['placement'];
                     /** @var \App\Models\Advertisement|null $liveAd */
                     $liveAd = $slotInfo['active_ad'];
+                    /** @var \App\Models\Advertisement|null $existingAd */
+                    $existingAd = $slotInfo['existing_ad'];
+                    $liveCount = (int) ($slotInfo['live_count'] ?? 0);
                 @endphp
                 <div
                     wire:key="slot-summary-{{ $slotKey }}"
@@ -53,12 +56,16 @@
                             <p class="text-xs font-semibold ui-text-main text-slate-900 dark:text-slate-100 leading-snug">
                                 {{ $slotPlacement->shortLabel() }}
                             </p>
-                            @if ($liveAd && $liveAd->hasBanner())
+                            @if ($liveCount > 1)
+                                <x-badge variant="success">Rotasi {{ min($liveCount, 3) }}</x-badge>
+                            @elseif ($liveAd && $liveAd->hasBanner())
                                 <x-badge variant="success">Banner</x-badge>
                             @elseif ($liveAd)
                                 <x-badge variant="warning">Placeholder</x-badge>
+                            @elseif ($existingAd)
+                                <x-badge variant="neutral">Nonaktif</x-badge>
                             @else
-                                <x-badge variant="neutral">Tersembunyi</x-badge>
+                                <x-badge variant="neutral">Kosong</x-badge>
                             @endif
                         </div>
 
@@ -67,8 +74,12 @@
                         </p>
 
                         <p class="text-xs ui-text-main text-slate-700 dark:text-slate-300 truncate">
-                            @if ($liveAd)
+                            @if ($liveCount > 1)
+                                {{ $liveCount }} iklan aktif (acak 3 teratas)
+                            @elseif ($liveAd)
                                 {{ $liveAd->title }}
+                            @elseif ($existingAd)
+                                {{ $existingAd->title }} (disembunyikan)
                             @else
                                 Layout otomatis menyesuaikan
                             @endif
@@ -80,23 +91,26 @@
                             {{ $slotInfo['total_count'] }} item
                         </span>
 
-                        @if ($liveAd && $canEdit)
-                            <button
-                                type="button"
-                                wire:click="openEditModal({{ $liveAd->id }})"
-                                class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                            >
-                                Edit Slot
-                            </button>
-                        @elseif ($canCreate)
-                            <button
-                                type="button"
-                                wire:click="openCreateModal('{{ $slotPlacement->value }}')"
-                                class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                            >
-                                + Atur
-                            </button>
-                        @endif
+                        <div class="flex items-center gap-2">
+                            @if ($existingAd && $canEdit)
+                                <button
+                                    type="button"
+                                    wire:click="openEditModal({{ $existingAd->id }})"
+                                    class="font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline cursor-pointer"
+                                >
+                                    Edit
+                                </button>
+                            @endif
+                            @if ($canCreate)
+                                <button
+                                    type="button"
+                                    wire:click="openCreateModal('{{ $slotPlacement->value }}')"
+                                    class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                >
+                                    + Tambah
+                                </button>
+                            @endif
+                        </div>
                     </div>
                 </div>
             @endforeach
@@ -369,14 +383,9 @@
 
         <x-slot:footer>
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-xs ui-muted text-slate-600 dark:text-slate-400">
-                <div class="flex items-center gap-2">
-                    <span>
-                        Menampilkan {{ $advertisements->count() }} dari {{ number_format($advertisements->total()) }} iklan
-                    </span>
-                    <span wire:loading class="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-medium">
-                        Memuat...
-                    </span>
-                </div>
+                <span>
+                    Menampilkan {{ $advertisements->count() }} dari {{ number_format($advertisements->total()) }} iklan
+                </span>
 
                 @if ($advertisements->hasPages())
                     <div>
@@ -416,7 +425,7 @@
                                 @endforeach
                             </x-select>
                             <p class="mt-1 text-[11px] ui-muted text-slate-500 dark:text-slate-400">
-                                Rekomendasi ukuran banner: <strong>{{ $selectedPlacement->defaultSizeHint() }}</strong>
+                                Ideal: <strong>{{ $selectedPlacement->defaultSizeHint() }}</strong> ({{ $selectedPlacement->dimensionRangeLabel() }}).
                             </p>
                         </div>
 
@@ -509,11 +518,8 @@
                                 class="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-50 hover:file:bg-indigo-700 file:cursor-pointer cursor-pointer"
                             >
                             <p class="mt-1.5 text-[11px] ui-muted text-slate-500 dark:text-slate-400">
-                                Format PNG, JPG, JPEG, atau WEBP. Maksimal 2 MB. Gambar diproses ulang otomatis untuk keamanan.
+                                Format PNG, JPG, JPEG, atau WEBP (maks. 2 MB). Validasi ukuran aktif untuk posisi <strong>{{ $selectedPlacement->shortLabel() }}</strong>: {{ $selectedPlacement->dimensionRangeLabel() }}.
                             </p>
-                            <div wire:loading wire:target="bannerFile" class="mt-1 text-xs font-medium text-indigo-600 dark:text-indigo-400">
-                                Mengunggah & menyiapkan pratinjau banner...
-                            </div>
                             @error('bannerFile')
                                 <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                             @enderror

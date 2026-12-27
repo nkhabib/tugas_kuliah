@@ -19,6 +19,8 @@ use Throwable;
 
 class AdvertisementServices implements AdvertisementContract
 {
+    public const TOP_ROTATION_LIMIT = 3;
+
     public function __construct(
         private readonly SafeBannerUploader $uploader,
     ) {}
@@ -98,9 +100,11 @@ class AdvertisementServices implements AdvertisementContract
     public function getActiveSlotsForHomepage(): array
     {
         $slots = [];
+        $candidates = [];
 
         foreach (AdPlacement::cases() as $placement) {
             $slots[$placement->value] = null;
+            $candidates[$placement->value] = [];
         }
 
         $rows = Cache::remember(Advertisement::CACHE_KEY, now()->addMinutes(30), function (): array {
@@ -122,7 +126,10 @@ class AdvertisementServices implements AdvertisementContract
         foreach ($rows as $attributes) {
             $placementKey = (string) ($attributes['placement'] ?? '');
 
-            if (! array_key_exists($placementKey, $slots) || $slots[$placementKey] !== null) {
+            if (
+                ! array_key_exists($placementKey, $candidates)
+                || count($candidates[$placementKey]) >= self::TOP_ROTATION_LIMIT
+            ) {
                 continue;
             }
 
@@ -132,8 +139,16 @@ class AdvertisementServices implements AdvertisementContract
             $ad->syncOriginal();
 
             if ($ad->isCurrentlyLive($now)) {
-                $slots[$placementKey] = $ad;
+                $candidates[$placementKey][] = $ad;
             }
+        }
+
+        foreach ($candidates as $placementKey => $topAds) {
+            if ($topAds === []) {
+                continue;
+            }
+
+            $slots[$placementKey] = $topAds[random_int(0, count($topAds) - 1)];
         }
 
         return $slots;
@@ -144,20 +159,26 @@ class AdvertisementServices implements AdvertisementContract
      */
     public function getPlacementSummary(): array
     {
-        $activeSlots = $this->getActiveSlotsForHomepage();
+        $allAds = Advertisement::query()
+            ->orderByDesc('is_active')
+            ->orderByDesc('priority')
+            ->orderByDesc('id')
+            ->get();
 
-        $counts = Advertisement::query()
-            ->selectRaw('placement, COUNT(*) as total')
-            ->groupBy('placement')
-            ->pluck('total', 'placement');
-
+        $grouped = $allAds->groupBy(static fn (Advertisement $ad): string => $ad->placement->value);
+        $now = now();
         $summary = [];
 
         foreach (AdPlacement::cases() as $placement) {
+            $group = $grouped->get($placement->value) ?? collect();
+            $liveGroup = $group->filter(static fn (Advertisement $ad): bool => $ad->isCurrentlyLive($now))->values();
+
             $summary[$placement->value] = [
                 'placement' => $placement,
-                'active_ad' => $activeSlots[$placement->value] ?? null,
-                'total_count' => (int) ($counts[$placement->value] ?? 0),
+                'active_ad' => $liveGroup->first(),
+                'existing_ad' => $group->first(),
+                'total_count' => $group->count(),
+                'live_count' => $liveGroup->count(),
             ];
         }
 
@@ -175,9 +196,27 @@ class AdvertisementServices implements AdvertisementContract
     /**
      * {@inheritDoc}
      */
+    public function findByPlacement(string $placement): ?Advertisement
+    {
+        if (! in_array($placement, AdPlacement::values(), true)) {
+            return null;
+        }
+
+        return Advertisement::query()
+            ->where('placement', $placement)
+            ->orderByDesc('is_active')
+            ->orderByDesc('priority')
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function create(array $data, ?UploadedFile $banner = null): Advertisement
     {
         $attributes = $this->normalizeAttributes($data);
+        $placement = AdPlacement::from($attributes['placement']);
         $storedPath = null;
 
         if ($banner instanceof UploadedFile) {
@@ -186,6 +225,7 @@ class AdvertisementServices implements AdvertisementContract
                 disk: Advertisement::STORAGE_DISK,
                 directory: Advertisement::STORAGE_DIRECTORY,
                 prefix: 'ad',
+                placement: $placement,
             );
             $storedPath = $stored['path'];
             $attributes['banner_path'] = $storedPath;
@@ -212,6 +252,7 @@ class AdvertisementServices implements AdvertisementContract
     public function update(Advertisement $advertisement, array $data, ?UploadedFile $banner = null, bool $removeBanner = false): Advertisement
     {
         $attributes = $this->normalizeAttributes($data);
+        $targetPlacement = AdPlacement::from($attributes['placement']);
         $newlyStoredPath = null;
         $pathsToDelete = [];
         $oldPath = $advertisement->banner_path;
@@ -222,6 +263,7 @@ class AdvertisementServices implements AdvertisementContract
                 disk: Advertisement::STORAGE_DISK,
                 directory: Advertisement::STORAGE_DIRECTORY,
                 prefix: 'ad',
+                placement: $targetPlacement,
             );
             $newlyStoredPath = $stored['path'];
             $attributes['banner_path'] = $newlyStoredPath;
@@ -235,6 +277,8 @@ class AdvertisementServices implements AdvertisementContract
             if (is_string($oldPath) && $oldPath !== '') {
                 $pathsToDelete[] = $oldPath;
             }
+        } elseif ($targetPlacement !== $advertisement->placement && $advertisement->hasBanner()) {
+            $this->assertExistingBannerFitsPlacement($advertisement, $targetPlacement);
         }
 
         try {
@@ -345,6 +389,30 @@ class AdvertisementServices implements AdvertisementContract
     public function clearCache(): void
     {
         Cache::forget(Advertisement::CACHE_KEY);
+    }
+
+    /**
+     * Verify an existing stored banner image satisfies the dimension rules when changing placement.
+     */
+    private function assertExistingBannerFitsPlacement(Advertisement $advertisement, AdPlacement $targetPlacement): void
+    {
+        $resolved = $this->resolveBannerImage($advertisement);
+
+        if ($resolved === null) {
+            return;
+        }
+
+        $dimensions = @getimagesize($resolved['path']);
+
+        if ($dimensions === false) {
+            return;
+        }
+
+        $error = $targetPlacement->validateBannerDimensions((int) $dimensions[0], (int) $dimensions[1]);
+
+        if ($error !== null) {
+            throw new InvalidArgumentException($error.' Unggah banner baru sesuai ukuran atau hapus banner lama terlebih dahulu.');
+        }
     }
 
     /**

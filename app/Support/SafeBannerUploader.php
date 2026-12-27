@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\AdPlacement;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -46,7 +47,7 @@ class SafeBannerUploader
      *
      * @return array{filename: string, path: string}
      */
-    public function store(UploadedFile $file, string $disk, string $directory, string $prefix = 'ad'): array
+    public function store(UploadedFile $file, string $disk, string $directory, string $prefix = 'ad', ?AdPlacement $placement = null): array
     {
         if (! $file->isValid()) {
             throw new InvalidArgumentException('Berkas banner gagal diunggah atau rusak.');
@@ -98,6 +99,14 @@ class SafeBannerUploader
 
         if (($dimensions[0] * $dimensions[1]) > self::MAX_PIXELS) {
             throw new InvalidArgumentException('Resolusi banner terlalu besar (maksimal 25 megapiksel).');
+        }
+
+        if ($placement !== null) {
+            $dimensionError = $placement->validateBannerDimensions((int) $dimensions[0], (int) $dimensions[1]);
+
+            if ($dimensionError !== null) {
+                throw new InvalidArgumentException($dimensionError);
+            }
         }
 
         $cleanBytes = $this->reencodeCleanImage($rawBytes, $detectedMime);
