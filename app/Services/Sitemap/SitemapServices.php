@@ -2,7 +2,10 @@
 
 namespace App\Services\Sitemap;
 
+use App\Enums\ArticleStatus;
+use App\Models\Article;
 use App\Services\SiteSetting\SiteSettingContract;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use XMLWriter;
@@ -28,7 +31,7 @@ class SitemapServices implements SitemapContract
             ? $siteSetting->updated_at->toAtomString()
             : null;
 
-        return [
+        $entries = [
             [
                 'loc' => $baseUrl.'/',
                 'lastmod' => $lastmod,
@@ -36,6 +39,27 @@ class SitemapServices implements SitemapContract
                 'priority' => '1.0',
             ],
         ];
+
+        Article::query()
+            ->select(['id', 'slug', 'updated_at'])
+            ->where('status', ArticleStatus::Published->value)
+            ->where(static function (Builder $query): void {
+                $query->whereNull('published_at')
+                    ->orWhere('published_at', '<=', now());
+            })
+            ->orderBy('id')
+            ->chunkById(500, static function ($articles) use (&$entries, $baseUrl): void {
+                foreach ($articles as $article) {
+                    $entries[] = [
+                        'loc' => $baseUrl.'/artikel/'.$article->slug,
+                        'lastmod' => $article->updated_at?->toAtomString(),
+                        'changefreq' => 'monthly',
+                        'priority' => '0.8',
+                    ];
+                }
+            });
+
+        return $entries;
     }
 
     /**
