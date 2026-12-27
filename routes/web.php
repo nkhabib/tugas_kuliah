@@ -74,7 +74,7 @@ Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(f
     });
 
     Route::middleware(['auth', 'auth.session', 'admin.role'])->group(function (): void {
-        // Admin pages (rate-limited: max 20 requests/minute per user or IP).
+        // Admin pages (rate-limited: max 20 requests/minute per user or IP address).
         Route::middleware('throttle:web-pages')->group(function (): void {
             Route::get('/dashboard', Dashboard::class)->name('dashboard');
             Route::get('/profile', Profile::class)->name('profile');
