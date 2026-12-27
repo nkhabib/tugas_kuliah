@@ -255,8 +255,8 @@ class AdvertisementManagementTest extends TestCase
         // Case 1: Zero active ads -> clean 2-column editorial layout, no ad placeholders, expanded search
         $noAdsResponse = $this->get(route('home'))->assertOk();
         $noAdsResponse
-            ->assertSee('pub-grid-right', false)
-            ->assertDontSee('pub-grid-both', false)
+            ->assertSee('pub-grid pub-grid-right', false)
+            ->assertDontSee('pub-grid pub-grid-both', false)
             ->assertSee('lg:max-w-xl', false)
             ->assertSee('Artikel Lainnya')
             ->assertDontSee('Banner iklan utama', false)
@@ -272,8 +272,8 @@ class AdvertisementManagementTest extends TestCase
         ]);
 
         $this->get(route('home'))->assertOk()
-            ->assertSee('pub-grid-right', false)
-            ->assertDontSee('pub-grid-both', false)
+            ->assertSee('pub-grid pub-grid-right', false)
+            ->assertDontSee('pub-grid pub-grid-both', false)
             ->assertSee('Sponsor Samping Kanan')
             ->assertDontSee('Iklan Kiri');
 
@@ -284,7 +284,7 @@ class AdvertisementManagementTest extends TestCase
         ]);
 
         $this->get(route('home'))->assertOk()
-            ->assertSee('pub-grid-both', false)
+            ->assertSee('pub-grid pub-grid-both', false)
             ->assertSee('Sponsor Samping Kiri')
             ->assertSee($rightAd->title);
     }
