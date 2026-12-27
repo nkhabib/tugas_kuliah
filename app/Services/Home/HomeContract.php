@@ -30,4 +30,21 @@ interface HomeContract
      * }
      */
     public function getHomepageData(array $filters = [], int $perPage = 8): array;
+
+    /**
+     * Gather published article detail data, related articles, sidebar recommendations, and SEO metadata.
+     *
+     * @return array{
+     *     article: Article,
+     *     categories: Collection<int, Category>,
+     *     activeCategory: Category|null,
+     *     search: string,
+     *     renderedHtml: string,
+     *     wordCount: int,
+     *     relatedArticles: Collection<int, Article>,
+     *     sideArticles: Collection<int, Article>,
+     *     seo: array<string, mixed>,
+     * }|null
+     */
+    public function getArticleDetailData(string $slug): ?array;
 }

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ArticleStatus;
+use App\Models\Article;
 use App\Models\SiteSetting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -109,5 +111,42 @@ class SitemapTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Sitemap: https://live.example.org/sitemap.xml', false);
+    }
+
+    public function test_sitemap_includes_only_published_active_articles(): void
+    {
+        config(['app.url' => 'https://portal.example.com']);
+
+        $published = Article::factory()->published()->create([
+            'slug' => 'artikel-publik-sitemap',
+            'published_at' => now()->subHour(),
+        ]);
+        Article::factory()->create([
+            'slug' => 'artikel-draft-sitemap',
+            'status' => ArticleStatus::Draft,
+        ]);
+        Article::factory()->published()->create([
+            'slug' => 'artikel-masa-depan-sitemap',
+            'published_at' => now()->addDay(),
+        ]);
+        $trashed = Article::factory()->published()->create([
+            'slug' => 'artikel-sampah-sitemap',
+        ]);
+        $trashed->delete();
+
+        $response = $this->get(route('sitemap'))->assertOk();
+        $xml = simplexml_load_string((string) $response->getContent());
+        $this->assertNotFalse($xml);
+
+        $locs = [];
+        foreach ($xml->url as $url) {
+            $locs[] = (string) $url->loc;
+        }
+
+        $this->assertContains('https://portal.example.com/', $locs);
+        $this->assertContains('https://portal.example.com/artikel/'.$published->slug, $locs);
+        $this->assertNotContains('https://portal.example.com/artikel/artikel-draft-sitemap', $locs);
+        $this->assertNotContains('https://portal.example.com/artikel/artikel-masa-depan-sitemap', $locs);
+        $this->assertNotContains('https://portal.example.com/artikel/artikel-sampah-sitemap', $locs);
     }
 }

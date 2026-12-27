@@ -110,6 +110,7 @@ class SeoMeta
                     '@type' => 'ListItem',
                     'position' => $index + 1,
                     'name' => $article->title,
+                    'url' => $article->publicUrl(),
                 ];
 
                 $items[] = $entry;
@@ -137,6 +138,127 @@ class SeoMeta
             'jsonLd' => [
                 '@context' => 'https://schema.org',
                 '@graph' => $graph,
+            ],
+        ];
+    }
+
+    /**
+     * Build standardized SEO metadata and NewsArticle JSON-LD graph for a published article detail page.
+     *
+     * @return array{
+     *     title: string,
+     *     description: string,
+     *     keywords: string|null,
+     *     canonical: string,
+     *     robots: string,
+     *     ogType: string,
+     *     ogImage: string|null,
+     *     siteName: string,
+     *     locale: string,
+     *     prevUrl: string|null,
+     *     nextUrl: string|null,
+     *     jsonLd: array<string, mixed>,
+     * }
+     */
+    public static function forArticle(SiteSetting $siteSettings, Article $article): array
+    {
+        $siteName = trim((string) ($siteSettings->site_name ?: 'Portal Editorial'));
+        $baseUrl = rtrim(url('/'), '/');
+        $canonical = $article->publicUrl();
+        $primaryCategory = $article->categories->first();
+
+        $metaTitle = trim((string) ($article->meta_title ?: $article->title));
+        $title = $metaTitle.' - '.$siteName;
+        $description = trim((string) ($article->meta_description ?: $article->summary(160)));
+        $ogImage = $article->publicCoverUrl() ?: $siteSettings->logoUrl();
+
+        $keywords = null;
+        if (is_array($article->tags) && $article->tags !== []) {
+            $keywords = implode(', ', $article->tags);
+        } elseif ($siteSettings->meta_keywords) {
+            $keywords = trim((string) $siteSettings->meta_keywords);
+        }
+
+        $breadcrumbItems = [
+            [
+                '@type' => 'ListItem',
+                'position' => 1,
+                'name' => 'Beranda',
+                'item' => route('home'),
+            ],
+        ];
+
+        $position = 2;
+        if ($primaryCategory instanceof Category) {
+            $breadcrumbItems[] = [
+                '@type' => 'ListItem',
+                'position' => $position++,
+                'name' => $primaryCategory->name,
+                'item' => route('home', ['kategori' => $primaryCategory->slug]),
+            ];
+        }
+
+        $breadcrumbItems[] = [
+            '@type' => 'ListItem',
+            'position' => $position,
+            'name' => $article->title,
+            'item' => $canonical,
+        ];
+
+        $newsArticle = [
+            '@type' => 'NewsArticle',
+            '@id' => $canonical.'#article',
+            'mainEntityOfPage' => [
+                '@type' => 'WebPage',
+                '@id' => $canonical,
+            ],
+            'headline' => $article->title,
+            'description' => $description,
+            'inLanguage' => 'id-ID',
+            'datePublished' => ($article->published_at ?? $article->created_at)?->toAtomString(),
+            'dateModified' => $article->updated_at?->toAtomString(),
+            'publisher' => ['@id' => $baseUrl.'/#organization'],
+            'author' => [
+                '@type' => 'Person',
+                'name' => $article->author?->name ?? $siteName,
+            ],
+        ];
+
+        if ($ogImage !== null) {
+            $newsArticle['image'] = [$ogImage];
+        }
+
+        if ($primaryCategory instanceof Category) {
+            $newsArticle['articleSection'] = $primaryCategory->name;
+        }
+
+        if (is_array($article->tags) && $article->tags !== []) {
+            $newsArticle['keywords'] = implode(', ', $article->tags);
+        }
+
+        return [
+            'title' => $title,
+            'description' => $description,
+            'keywords' => $keywords,
+            'canonical' => $canonical,
+            'robots' => self::DEFAULT_ROBOTS,
+            'ogType' => 'article',
+            'ogImage' => $ogImage,
+            'siteName' => $siteName,
+            'locale' => 'id_ID',
+            'prevUrl' => null,
+            'nextUrl' => null,
+            'jsonLd' => [
+                '@context' => 'https://schema.org',
+                '@graph' => [
+                    self::organizationSchema($siteSettings, $siteName, $baseUrl),
+                    self::websiteSchema($siteSettings, $siteName, $baseUrl),
+                    [
+                        '@type' => 'BreadcrumbList',
+                        'itemListElement' => $breadcrumbItems,
+                    ],
+                    $newsArticle,
+                ],
             ],
         ];
     }

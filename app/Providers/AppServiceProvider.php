@@ -54,11 +54,11 @@ class AppServiceProvider extends ServiceProvider
 
         Event::subscribe(LogAuthActivity::class);
 
-        View::composer(['welcome', 'layouts.public', 'layouts.app', 'layouts.auth', 'components.admin.sidebar'], function (BladeView $view): void {
+        View::composer(['welcome', 'articles.show', 'layouts.public', 'layouts.app', 'layouts.auth', 'components.admin.sidebar'], function (BladeView $view): void {
             $view->with('siteSettings', app(SiteSettingContract::class)->get());
         });
 
-        View::composer(['welcome', 'layouts.public'], function (BladeView $view): void {
+        View::composer(['welcome', 'articles.show', 'layouts.public'], function (BladeView $view): void {
             $view->with('adSlots', app(AdvertisementContract::class)->getActiveSlotsForHomepage());
         });
 
@@ -108,6 +108,14 @@ class AppServiceProvider extends ServiceProvider
                 URL::forceRootUrl(null);
                 URL::forceScheme(null);
             }
+        });
+
+        RateLimiter::for('web-pages', function (Request $request): Limit {
+            $key = $request->user() !== null
+                ? 'user:'.$request->user()->getAuthIdentifier()
+                : 'ip:'.$request->ip();
+
+            return Limit::perMinute(20)->by($key);
         });
 
         RateLimiter::for('admin-login', function (Request $request): Limit {

@@ -9,6 +9,7 @@ use App\Services\SiteSetting\SiteSettingContract;
 use App\Support\SeoMeta;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class HomeServices implements HomeContract
@@ -16,6 +17,8 @@ class HomeServices implements HomeContract
     public const CATEGORY_TAB_LIMIT = 10;
 
     public const SIDE_ARTICLES_LIMIT = 5;
+
+    public const RELATED_ARTICLES_LIMIT = 4;
 
     public function __construct(
         private readonly SiteSettingContract $siteSettingService,
@@ -116,6 +119,141 @@ class HomeServices implements HomeContract
                 articles: $articles,
             ),
         ];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function getArticleDetailData(string $slug): ?array
+    {
+        $publishedBase = $this->publishedQuery();
+
+        $article = (clone $publishedBase)
+            ->with([
+                'author:id,name',
+                'categories:id,name,slug,description',
+            ])
+            ->where('slug', $slug)
+            ->first();
+
+        if (! $article instanceof Article) {
+            return null;
+        }
+
+        $this->recordPublicView($article);
+
+        $categories = Category::query()
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->limit(self::CATEGORY_TAB_LIMIT)
+            ->get(['id', 'name', 'slug', 'description']);
+
+        $activeCategory = $article->categories->first();
+        $siteSettings = $this->siteSettingService->get();
+
+        return [
+            'article' => $article,
+            'categories' => $categories,
+            'activeCategory' => $activeCategory,
+            'search' => '',
+            'renderedHtml' => $article->renderPublicSafeMarkdown(),
+            'wordCount' => Article::countWords((string) $article->content),
+            'relatedArticles' => $this->resolveRelatedArticles($publishedBase, $article),
+            'sideArticles' => $this->resolveSideArticles($publishedBase, $article),
+            'seo' => SeoMeta::forArticle(
+                siteSettings: $siteSettings,
+                article: $article,
+            ),
+        ];
+    }
+
+    /**
+     * Increment views_count directly without touching updated_at, observers, or activity logs.
+     */
+    private function recordPublicView(Article $article): void
+    {
+        if (app()->bound('session.store')) {
+            $session = session();
+            $sessionKey = 'viewed_article_'.$article->id;
+
+            if ($session->has($sessionKey)) {
+                return;
+            }
+
+            $session->put($sessionKey, true);
+        }
+
+        DB::table('articles')
+            ->where('id', $article->id)
+            ->increment('views_count');
+
+        $article->views_count++;
+    }
+
+    /**
+     * Fetch published articles sharing categories with the current article, backfilling with latest if needed.
+     *
+     * @param  Builder<Article>  $publishedBase
+     * @return Collection<int, Article>
+     */
+    private function resolveRelatedArticles(Builder $publishedBase, Article $article): Collection
+    {
+        $categoryIds = $article->categories->pluck('id')->all();
+        $related = new Collection;
+
+        if ($categoryIds !== []) {
+            $related = (clone $publishedBase)
+                ->with(['author:id,name', 'categories:id,name,slug'])
+                ->where('articles.id', '!=', $article->id)
+                ->whereHas('categories', function (Builder $categoryQuery) use ($categoryIds): void {
+                    $categoryQuery->whereIn('categories.id', $categoryIds);
+                })
+                ->orderByDesc('published_at')
+                ->orderByDesc('id')
+                ->limit(self::RELATED_ARTICLES_LIMIT)
+                ->get([
+                    'id',
+                    'author_id',
+                    'title',
+                    'slug',
+                    'excerpt',
+                    'content',
+                    'featured_image_path',
+                    'featured_image_alt',
+                    'reading_time_minutes',
+                    'published_at',
+                    'views_count',
+                ]);
+        }
+
+        if ($related->count() >= self::RELATED_ARTICLES_LIMIT) {
+            return $related;
+        }
+
+        $excludeIds = $related->pluck('id')->push($article->id)->all();
+        $needed = self::RELATED_ARTICLES_LIMIT - $related->count();
+
+        $fallback = (clone $publishedBase)
+            ->with(['author:id,name', 'categories:id,name,slug'])
+            ->whereNotIn('articles.id', $excludeIds)
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->limit($needed)
+            ->get([
+                'id',
+                'author_id',
+                'title',
+                'slug',
+                'excerpt',
+                'content',
+                'featured_image_path',
+                'featured_image_alt',
+                'reading_time_minutes',
+                'published_at',
+                'views_count',
+            ]);
+
+        return $related->concat($fallback);
     }
 
     /**

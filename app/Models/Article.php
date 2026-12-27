@@ -250,6 +250,46 @@ class Article extends Model
     }
 
     /**
+     * Determine whether this article is published, active, and visible to public visitors.
+     */
+    public function isPubliclyVisible(): bool
+    {
+        return ! $this->trashed()
+            && $this->status === ArticleStatus::Published
+            && ($this->published_at === null || $this->published_at->lessThanOrEqualTo(now()));
+    }
+
+    /**
+     * Build the canonical public URL for reading this article.
+     */
+    public function publicUrl(): string
+    {
+        return route('articles.show', ['slug' => $this->slug]);
+    }
+
+    /**
+     * Render sanitized Markdown for public readers, rewriting admin inline media URLs
+     * to the article-scoped public media endpoint.
+     */
+    public function renderPublicSafeMarkdown(): string
+    {
+        $html = self::renderSafeMarkdown((string) $this->content);
+
+        if ($html === '') {
+            return '';
+        }
+
+        return (string) preg_replace_callback(
+            '/src="\/khabib\/article-media\/(inline-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpg|jpeg|webp))"/i',
+            fn (array $matches): string => 'src="'.e(route('articles.media.public', [
+                'article' => $this->id,
+                'filename' => $matches[1],
+            ], false)).'"',
+            $html,
+        );
+    }
+
+    /**
      * Build a cache-busted public route URL for a published article's cover image.
      */
     public function publicCoverUrl(): ?string
