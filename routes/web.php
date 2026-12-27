@@ -3,10 +3,12 @@
 use App\Http\Controllers\Admin\ArticleMediaController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\PublicAdvertisementController;
 use App\Http\Controllers\PublicArticleMediaController;
 use App\Http\Controllers\SiteAssetController;
 use App\Http\Controllers\SitemapController;
 use App\Livewire\Admin\ActivityLogs;
+use App\Livewire\Admin\Advertisements;
 use App\Livewire\Admin\Articles\Create as ArticleCreate;
 use App\Livewire\Admin\Articles\Edit as ArticleEdit;
 use App\Livewire\Admin\Articles\Index as ArticleIndex;
@@ -38,6 +40,14 @@ Route::get('/robots.txt', [SitemapController::class, 'robots'])
 Route::get('/site-assets/{asset}', [SiteAssetController::class, 'show'])
     ->whereIn('asset', ['logo', 'logo_dark', 'icon'])
     ->name('site-assets.show');
+
+Route::get('/ads/{advertisement}/banner', [PublicAdvertisementController::class, 'banner'])
+    ->whereNumber('advertisement')
+    ->name('ads.banner');
+
+Route::get('/ads/{advertisement}/click', [PublicAdvertisementController::class, 'click'])
+    ->whereNumber('advertisement')
+    ->name('ads.click');
 
 Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(function (): void {
     Route::middleware('guest')->group(function (): void {
@@ -109,6 +119,10 @@ Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(f
 
         Route::middleware('permission:activity_logs.view')->group(function (): void {
             Route::get('/activity-logs', ActivityLogs::class)->name('activity-logs.index');
+        });
+
+        Route::middleware('permission:ads.view')->group(function (): void {
+            Route::get('/advertisements', Advertisements::class)->name('advertisements.index');
         });
 
         Route::middleware('permission:settings.view')->group(function (): void {

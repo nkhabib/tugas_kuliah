@@ -51,8 +51,12 @@
                 .pub-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.55rem 1rem; border-radius: 0.5rem; border: 0; background: var(--accent); color: #f8fafc; font-size: 0.875rem; font-weight: 600; }
                 .pub-btn:hover { background: var(--accent-hover); }
                 .pub-grid { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
+                @media (min-width: 1024px) {
+                    .pub-grid-right { grid-template-columns: minmax(0, 1fr) 300px; max-width: 80rem; margin-inline: auto; }
+                }
                 @media (min-width: 1280px) {
-                    .pub-grid { grid-template-columns: 180px minmax(0, 1fr) 230px; }
+                    .pub-grid-both { grid-template-columns: 180px minmax(0, 1fr) 230px; }
+                    .pub-grid-left { grid-template-columns: 200px minmax(0, 1fr); max-width: 80rem; margin-inline: auto; }
                 }
                 .pub-footer { border-top: 1px solid var(--border-color); background: var(--bg-surface); padding-block: 2rem; margin-top: 2rem; }
                 .hidden { display: none; }
@@ -73,18 +77,22 @@
             :site-settings="$siteSettings"
             :active-category="$activeCategory ?? null"
             :search="$search ?? ''"
+            :topbar-ad="($adSlots ?? [])['topbar'] ?? null"
         />
 
         @php
-            $hasSideRails = trim($__env->yieldContent('left-rail')) !== '' || trim($__env->yieldContent('right-rail')) !== '';
+            $leftRailContent = trim($__env->yieldContent('left-rail'));
+            $rightRailContent = trim($__env->yieldContent('right-rail'));
+            $hasLeftRail = $leftRailContent !== '';
+            $hasRightRail = $rightRailContent !== '';
         @endphp
 
         <div class="flex-1 w-full py-4 sm:py-5">
-            @if ($hasSideRails)
-                <div class="pub-grid w-full max-w-[1800px] mx-auto px-3 sm:px-4 grid grid-cols-1 xl:grid-cols-[180px_minmax(0,1fr)_220px] 2xl:grid-cols-[210px_minmax(0,1fr)_260px] gap-4 2xl:gap-6 items-start">
+            @if ($hasLeftRail && $hasRightRail)
+                <div class="pub-grid pub-grid-both w-full max-w-[1800px] mx-auto px-3 sm:px-4 grid grid-cols-1 xl:grid-cols-[180px_minmax(0,1fr)_220px] 2xl:grid-cols-[210px_minmax(0,1fr)_260px] gap-4 2xl:gap-6 items-start">
                     {{-- Outer Left Rail (Skin Ad) --}}
                     <div class="order-3 xl:order-1 xl:sticky xl:top-[5.25rem]">
-                        @yield('left-rail')
+                        {!! $leftRailContent !!}
                     </div>
 
                     {{-- Center Main Column --}}
@@ -94,8 +102,32 @@
 
                     {{-- Outer Right Rail (Ad / Image / Other Articles) --}}
                     <div class="order-2 xl:order-3 space-y-4 xl:sticky xl:top-[5.25rem]">
-                        @yield('right-rail')
+                        {!! $rightRailContent !!}
                     </div>
+                </div>
+            @elseif ($hasRightRail)
+                <div class="pub-grid pub-grid-right max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+                    {{-- Main Column --}}
+                    <main id="main-content" class="min-w-0 space-y-5">
+                        @yield('content')
+                    </main>
+
+                    {{-- Right Rail --}}
+                    <div class="space-y-4 lg:sticky lg:top-[5.25rem]">
+                        {!! $rightRailContent !!}
+                    </div>
+                </div>
+            @elseif ($hasLeftRail)
+                <div class="pub-grid pub-grid-left max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 xl:grid-cols-[210px_minmax(0,1fr)] gap-6 items-start">
+                    {{-- Left Rail --}}
+                    <div class="order-2 xl:order-1 xl:sticky xl:top-[5.25rem]">
+                        {!! $leftRailContent !!}
+                    </div>
+
+                    {{-- Main Column --}}
+                    <main id="main-content" class="order-1 xl:order-2 min-w-0 space-y-5">
+                        @yield('content')
+                    </main>
                 </div>
             @else
                 <main id="main-content" class="pub-container max-w-7xl mx-auto px-4 sm:px-6 space-y-6">

@@ -27,6 +27,10 @@ enum UserPermission: string
     case ViewActivityLogs = 'activity_logs.view';
     case ViewSettings = 'settings.view';
     case EditSettings = 'settings.edit';
+    case ViewAds = 'ads.view';
+    case CreateAds = 'ads.create';
+    case EditAds = 'ads.edit';
+    case DeleteAds = 'ads.delete';
 
     /**
      * Get all permission values.

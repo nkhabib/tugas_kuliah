@@ -102,6 +102,13 @@ class AdminNavigation
                 'icon' => 'activity',
                 'badge' => null,
             ] : null,
+            $user->can(UserPermission::ViewAds->value) ? [
+                'label' => 'Manajemen Iklan',
+                'route' => 'admin.advertisements.index',
+                'active' => request()->routeIs('admin.advertisements.*'),
+                'icon' => 'megaphone',
+                'badge' => null,
+            ] : null,
             $user->can(UserPermission::ViewSettings->value) ? [
                 'label' => 'Konfigurasi Website',
                 'route' => 'admin.settings.index',

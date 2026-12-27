@@ -6,6 +6,7 @@ use App\Enums\ArticleStatus;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\User;
+use Database\Seeders\AdvertisementSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -17,6 +18,8 @@ class HomePageTest extends TestCase
 
     public function test_homepage_shows_topbar_ads_first_ten_active_categories_and_three_column_sections(): void
     {
+        $this->seed(AdvertisementSeeder::class);
+
         $inactive = Category::factory()->inactive()->create(['name' => 'Kategori Nonaktif']);
 
         $activeCategories = collect();

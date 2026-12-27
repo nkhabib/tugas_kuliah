@@ -158,6 +158,10 @@
                 .ui-alert-success { background: var(--success-bg); border-color: var(--success-border); color: var(--success-text); }
                 .ui-alert-info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
                 .ui-error-text { color: var(--danger-text); font-size: 0.75rem; margin-top: 0.375rem; }
+                .ui-loading-overlay { position: fixed; inset: 0; z-index: 9999; align-items: center; justify-content: center; background: rgb(2 6 23 / 0.35); backdrop-filter: blur(2px); }
+                .ui-loading-card { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; border-radius: 1rem; border: 1px solid var(--border-color); background: var(--bg-surface); padding: 1.25rem 1.75rem; box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25); }
+                .ui-loading-spinner { width: 2.25rem; height: 2.25rem; border-radius: 9999px; border: 3px solid rgb(99 102 241 / 0.25); border-top-color: var(--accent); animation: ui-spin 0.75s linear infinite; }
+                @keyframes ui-spin { to { transform: rotate(360deg); } }
                 a { color: inherit; text-decoration: none; }
             </style>
         @endif
@@ -170,6 +174,8 @@
                 {{ $slot }}
             </div>
         </main>
+
+        <x-loading-overlay />
 
         @livewireScripts
         @stack('scripts')
