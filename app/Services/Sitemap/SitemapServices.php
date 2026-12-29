@@ -38,6 +38,18 @@ class SitemapServices implements SitemapContract
                 'changefreq' => 'weekly',
                 'priority' => '1.0',
             ],
+            [
+                'loc' => $baseUrl.'/kebijakan-privasi',
+                'lastmod' => $lastmod,
+                'changefreq' => 'yearly',
+                'priority' => '0.5',
+            ],
+            [
+                'loc' => $baseUrl.'/hapus-data',
+                'lastmod' => $lastmod,
+                'changefreq' => 'yearly',
+                'priority' => '0.5',
+            ],
         ];
 
         Article::query()

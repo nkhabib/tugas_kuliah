@@ -4,6 +4,7 @@ use App\Enums\SocialProvider;
 use App\Http\Controllers\Admin\ArticleMediaController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\Member\MemberAuthController;
 use App\Http\Controllers\Member\MemberEmailVerificationController;
 use App\Http\Controllers\Member\SocialAuthController;
@@ -40,6 +41,12 @@ Route::middleware('throttle:web-pages')->group(function (): void {
     Route::get('/artikel/{slug}', [HomeController::class, 'show'])
         ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*')
         ->name('articles.show');
+
+    Route::get('/kebijakan-privasi', [LegalPageController::class, 'privacyPolicy'])
+        ->name('legal.privacy');
+
+    Route::get('/hapus-data', [LegalPageController::class, 'dataDeletion'])
+        ->name('legal.data-deletion');
 
     Route::get('/sitemap.xml', [SitemapController::class, 'index'])
         ->name('sitemap');

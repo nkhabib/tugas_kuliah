@@ -37,11 +37,13 @@ class SitemapTest extends TestCase
         $this->assertNotFalse($xml);
         $this->assertSame('urlset', $xml->getName());
         $this->assertSame('http://www.sitemaps.org/schemas/sitemap/0.9', $xml->getNamespaces()[''] ?? null);
-        $this->assertCount(1, $xml->url);
+        $this->assertCount(3, $xml->url);
         $this->assertSame('https://portal.example.com/', (string) $xml->url[0]->loc);
         $this->assertSame('weekly', (string) $xml->url[0]->changefreq);
         $this->assertSame('1.0', (string) $xml->url[0]->priority);
         $this->assertSame('', (string) $xml->url[0]->lastmod);
+        $this->assertSame('https://portal.example.com/kebijakan-privasi', (string) $xml->url[1]->loc);
+        $this->assertSame('https://portal.example.com/hapus-data', (string) $xml->url[2]->loc);
         $this->assertStringNotContainsString('/khabib', (string) $response->getContent());
     }
 
@@ -146,6 +148,8 @@ class SitemapTest extends TestCase
         }
 
         $this->assertContains('https://portal.example.com/', $locs);
+        $this->assertContains('https://portal.example.com/kebijakan-privasi', $locs);
+        $this->assertContains('https://portal.example.com/hapus-data', $locs);
         $this->assertContains('https://portal.example.com/artikel/'.$published->slug, $locs);
         $this->assertNotContains('https://portal.example.com/artikel/artikel-draft-sitemap', $locs);
         $this->assertNotContains('https://portal.example.com/artikel/artikel-masa-depan-sitemap', $locs);

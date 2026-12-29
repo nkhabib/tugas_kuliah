@@ -333,6 +333,26 @@ class MemberAuthTest extends TestCase
         $this->assertSame('select_account', $query['prompt'] ?? null);
     }
 
+    public function test_facebook_redirect_uses_callback_route_fallback_and_valid_scopes(): void
+    {
+        Config::set('app.url', 'http://127.0.0.1:8003/');
+        Config::set('services.facebook.client_id', 'test-fb-id');
+        Config::set('services.facebook.client_secret', 'test-fb-secret');
+        Config::set('services.facebook.redirect', '');
+
+        $response = $this->get('http://127.0.0.1:8003/member/auth/facebook/redirect');
+        $response->assertRedirect();
+
+        $location = (string) $response->headers->get('Location');
+        $this->assertStringStartsWith('https://www.facebook.com/', $location);
+
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $this->assertSame('http://127.0.0.1:8003/member/auth/facebook/callback', $query['redirect_uri'] ?? null);
+        $scopes = explode(',', (string) ($query['scope'] ?? ''));
+        $this->assertContains('public_profile', $scopes);
+        $this->assertContains('email', $scopes);
+    }
+
     public function test_socialite_callback_exception_is_logged_safely_without_leaking_internal_error(): void
     {
         Log::spy();

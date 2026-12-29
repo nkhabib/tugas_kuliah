@@ -47,7 +47,7 @@ class SocialAuthController extends Controller
                         ->with(['prompt' => 'select_account'])
                         ->redirect(),
                     SocialProvider::GitHub => $driver->scopes(['read:user', 'user:email'])->redirect(),
-                    SocialProvider::Facebook => $driver->scopes(['email'])->redirect(),
+                    SocialProvider::Facebook => $driver->scopes(['public_profile', 'email'])->redirect(),
                     SocialProvider::Instagram => $driver->redirect(),
                 };
             },
@@ -84,6 +84,10 @@ class SocialAuthController extends Controller
 
                 if (method_exists($driver, 'redirectUrl')) {
                     $driver->redirectUrl($provider->redirectUri());
+                }
+
+                if ($provider === SocialProvider::Facebook && method_exists($driver, 'fields')) {
+                    $driver->fields(['id', 'name', 'email', 'picture.width(512)']);
                 }
 
                 $socialUser = $driver->user();
