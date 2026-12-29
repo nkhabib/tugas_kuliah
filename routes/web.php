@@ -1,8 +1,11 @@
 <?php
 
+use App\Enums\SocialProvider;
 use App\Http\Controllers\Admin\ArticleMediaController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Member\MemberAuthController;
+use App\Http\Controllers\Member\SocialAuthController;
 use App\Http\Controllers\PublicAdvertisementController;
 use App\Http\Controllers\PublicArticleMediaController;
 use App\Http\Controllers\SiteAssetController;
@@ -22,6 +25,9 @@ use App\Livewire\Admin\Profile;
 use App\Livewire\Admin\RolePermissions;
 use App\Livewire\Admin\Settings;
 use App\Livewire\Admin\Users;
+use App\Livewire\Member\Auth\Login as MemberLogin;
+use App\Livewire\Member\Auth\Register as MemberRegister;
+use App\Livewire\Member\Dashboard as MemberDashboard;
 use Illuminate\Support\Facades\Route;
 
 // Public pages (rate-limited: max 20 requests/minute per user or IP).
@@ -61,6 +67,29 @@ Route::get('/site-assets/{asset}', [SiteAssetController::class, 'show'])
 Route::get('/ads/{advertisement}/banner', [PublicAdvertisementController::class, 'banner'])
     ->whereNumber('advertisement')
     ->name('ads.banner');
+
+// Member authentication & Passport SSO pages (strictly separated from /khabib admin guard).
+Route::prefix('member')->name('member.')->middleware('security.headers')->group(function (): void {
+    Route::middleware(['guest:member', 'throttle:web-pages'])->group(function (): void {
+        Route::get('/login', MemberLogin::class)->name('login');
+        Route::get('/register', MemberRegister::class)->name('register');
+    });
+
+    Route::middleware(['throttle:web-pages'])->group(function (): void {
+        Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])
+            ->whereIn('provider', SocialProvider::values())
+            ->name('social.redirect');
+
+        Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])
+            ->whereIn('provider', SocialProvider::values())
+            ->name('social.callback');
+    });
+
+    Route::middleware(['auth:member', 'throttle:web-pages'])->group(function (): void {
+        Route::get('/dashboard', MemberDashboard::class)->name('dashboard');
+        Route::post('/logout', [MemberAuthController::class, 'logout'])->name('logout');
+    });
+});
 
 Route::prefix('khabib')->name('admin.')->middleware('security.headers')->group(function (): void {
     Route::middleware(['guest', 'throttle:web-pages'])->group(function (): void {

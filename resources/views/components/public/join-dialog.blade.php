@@ -35,13 +35,37 @@
 
     <div class="p-5 space-y-4">
         <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            Saat ini pendaftaran anggota dan kontributor dibuka secara terkurasi melalui tim redaksi. Silakan hubungi kami lewat kontak berikut:
+            Daftar sebagai member untuk mengakses layanan website &amp; mobile, atau hubungi tim redaksi untuk bergabung sebagai kontributor dan kerja sama iklan.
         </p>
+
+        <div class="grid grid-cols-2 gap-2.5">
+            <a
+                href="{{ route('member.login') }}"
+                class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-700/70 px-4 py-2.5 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+            >
+                <span>Masuk</span>
+            </a>
+
+            <a
+                href="{{ route('member.register') }}"
+                class="pub-btn inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 dark:bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-slate-50 hover:bg-indigo-700 dark:hover:bg-indigo-400 transition"
+            >
+                <span>Daftar Member</span>
+            </a>
+        </div>
+
+        <div class="relative flex items-center py-0.5">
+            <div class="grow border-t border-slate-200 dark:border-slate-700"></div>
+            <span class="mx-2.5 shrink-0 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Kontak Redaksi
+            </span>
+            <div class="grow border-t border-slate-200 dark:border-slate-700"></div>
+        </div>
 
         <div class="flex flex-col gap-2.5">
             <a
                 href="{{ $joinMailUrl }}"
-                class="pub-btn inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 dark:bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-slate-50 hover:bg-indigo-700 dark:hover:bg-indigo-400 transition"
+                class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 px-4 py-2.5 text-sm font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition"
             >
                 <x-admin.icon name="mail" class="w-4 h-4" />
                 <span>Kirim Email ke Redaksi</span>

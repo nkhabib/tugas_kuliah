@@ -2,6 +2,7 @@
 
 namespace App\Listeners;
 
+use App\Models\Member;
 use App\Models\User;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -18,6 +19,21 @@ class LogAuthActivity
      */
     public function handleLogin(Login $event): void
     {
+        if ($event->user instanceof Member) {
+            activity('member_auth')
+                ->event('login')
+                ->performedOn($event->user)
+                ->causedBy($event->user)
+                ->withProperties([
+                    'guard' => $event->guard,
+                    'email' => $event->user->email,
+                    'remember' => $event->remember,
+                ])
+                ->log('Member logged in.');
+
+            return;
+        }
+
         if (! $event->user instanceof User) {
             return;
         }
@@ -39,6 +55,35 @@ class LogAuthActivity
      */
     public function handleFailed(Failed $event): void
     {
+        if ($event->guard === 'member' || $event->user instanceof Member) {
+            $member = $event->user instanceof Member ? $event->user : null;
+            $email = Str::lower(trim((string) ($event->credentials['email'] ?? $member?->email ?? '')));
+
+            $reason = match (true) {
+                $member === null => 'account_not_found',
+                ! $member->is_active => 'account_inactive',
+                default => 'invalid_credentials',
+            };
+
+            $logger = activity('member_auth')
+                ->event('login_failed')
+                ->withProperties([
+                    'guard' => $event->guard,
+                    'email' => $email,
+                    'reason' => $reason,
+                ]);
+
+            if ($member !== null) {
+                $logger->performedOn($member)->causedBy($member);
+            } else {
+                $logger->causedByAnonymous();
+            }
+
+            $logger->log("Failed member login attempt for email ':properties.email'.");
+
+            return;
+        }
+
         $user = $event->user instanceof User ? $event->user : null;
         $email = Str::lower(trim((string) ($event->credentials['email'] ?? $user?->email ?? '')));
 
@@ -70,6 +115,20 @@ class LogAuthActivity
      */
     public function handleLogout(Logout $event): void
     {
+        if ($event->user instanceof Member) {
+            activity('member_auth')
+                ->event('logout')
+                ->performedOn($event->user)
+                ->causedBy($event->user)
+                ->withProperties([
+                    'guard' => $event->guard,
+                    'email' => $event->user->email,
+                ])
+                ->log('Member logged out.');
+
+            return;
+        }
+
         if (! $event->user instanceof User) {
             return;
         }

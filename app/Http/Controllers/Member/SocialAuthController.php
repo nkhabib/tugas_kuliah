@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Http\Controllers\Member;
+
+use App\Enums\SocialProvider;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Member\SocialCallbackRequest;
+use App\Http\Requests\Member\SocialRedirectRequest;
+use App\Services\MemberAuth\MemberAuthContract;
+use App\Support\ErrorLogger;
+use Illuminate\Http\RedirectResponse;
+use InvalidArgumentException;
+use Laravel\Socialite\Facades\Socialite;
+use Symfony\Component\HttpFoundation\RedirectResponse as SymfonyRedirectResponse;
+
+class SocialAuthController extends Controller
+{
+    public function __construct(
+        protected MemberAuthContract $memberAuthService,
+    ) {}
+
+    /**
+     * Redirect the member to the selected OAuth social login provider.
+     */
+    public function redirect(SocialRedirectRequest $request): SymfonyRedirectResponse
+    {
+        $validated = $request->validated();
+        $provider = SocialProvider::from($validated['provider']);
+
+        if (! $provider->isConfigured()) {
+            return redirect()
+                ->route('member.login')
+                ->with('error', "Login dengan {$provider->label()} belum dikonfigurasi pada server ini.");
+        }
+
+        return ErrorLogger::run(
+            callback: static function () use ($provider): SymfonyRedirectResponse {
+                $driver = Socialite::driver($provider->value);
+
+                if (method_exists($driver, 'redirectUrl')) {
+                    $driver->redirectUrl($provider->redirectUri());
+                }
+
+                return match ($provider) {
+                    SocialProvider::Google => $driver->scopes(['openid', 'profile', 'email'])->redirect(),
+                    SocialProvider::GitHub => $driver->scopes(['read:user', 'user:email'])->redirect(),
+                    SocialProvider::Facebook => $driver->scopes(['email'])->redirect(),
+                    SocialProvider::Instagram => $driver->redirect(),
+                };
+            },
+            onError: static fn (): RedirectResponse => redirect()
+                ->route('member.login')
+                ->with('error', "Tidak dapat menghubungkan ke {$provider->label()} saat ini. Silakan coba kembali."),
+            function: __METHOD__,
+        );
+    }
+
+    /**
+     * Handle the OAuth callback from the selected social login provider.
+     */
+    public function callback(SocialCallbackRequest $request): RedirectResponse
+    {
+        $validated = $request->validated();
+        $provider = SocialProvider::from($validated['provider']);
+
+        if (! empty($validated['error'])) {
+            return redirect()
+                ->route('member.login')
+                ->with('error', "Proses masuk dengan {$provider->label()} dibatalkan atau gagal.");
+        }
+
+        if (! $provider->isConfigured()) {
+            return redirect()
+                ->route('member.login')
+                ->with('error', "Login dengan {$provider->label()} belum dikonfigurasi pada server ini.");
+        }
+
+        return ErrorLogger::run(
+            callback: function () use ($provider): RedirectResponse {
+                $driver = Socialite::driver($provider->value);
+
+                if (method_exists($driver, 'redirectUrl')) {
+                    $driver->redirectUrl($provider->redirectUri());
+                }
+
+                $socialUser = $driver->user();
+                $this->memberAuthService->loginOrRegisterFromSocial($provider, $socialUser);
+
+                return redirect()->intended(route('member.dashboard'));
+            },
+            onDomainError: static fn (InvalidArgumentException $exception): RedirectResponse => redirect()
+                ->route('member.login')
+                ->with('error', $exception->getMessage()),
+            onError: static fn (): RedirectResponse => redirect()
+                ->route('member.login')
+                ->with('error', "Gagal memverifikasi akun {$provider->label()}. Silakan coba masuk kembali."),
+            function: __METHOD__,
+        );
+    }
+}

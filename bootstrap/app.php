@@ -36,11 +36,17 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->redirectGuestsTo(
-            fn (Request $request): ?string => ($request->is('api/*') || $request->expectsJson()) ? null : route('admin.login'),
+            fn (Request $request): ?string => match (true) {
+                $request->is('api/*') || $request->expectsJson() => null,
+                $request->is('member', 'member/*', 'oauth/*') => route('member.login'),
+                default => route('admin.login'),
+            },
         );
 
         $middleware->redirectUsersTo(
-            fn (): string => route('admin.dashboard'),
+            fn (Request $request): string => $request->is('member', 'member/*')
+                ? route('member.dashboard')
+                : route('admin.dashboard'),
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {

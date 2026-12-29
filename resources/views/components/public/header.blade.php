@@ -72,7 +72,7 @@
                 </div>
             @endif
 
-            {{-- Right Controls: Gabung + Theme Toggle --}}
+            {{-- Right Controls: Dashboard / Member / Gabung + Theme Toggle --}}
             <div class="order-2 lg:order-4 ml-auto flex items-center gap-2 shrink-0">
                 @auth
                     <a
@@ -82,7 +82,22 @@
                         <x-admin.icon name="home" class="w-4 h-4" />
                         <span>Dashboard</span>
                     </a>
+                @elseif (auth('member')->check())
+                    <a
+                        href="{{ route('member.dashboard') }}"
+                        class="pub-btn inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 dark:bg-indigo-500 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-50 hover:bg-indigo-700 dark:hover:bg-indigo-400 shadow-sm transition"
+                    >
+                        <x-admin.icon name="user" class="w-4 h-4" />
+                        <span>Akun Saya</span>
+                    </a>
                 @else
+                    <a
+                        href="{{ route('member.login') }}"
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                    >
+                        <span>Masuk</span>
+                    </a>
+
                     <button
                         type="button"
                         id="open-join-dialog"
