@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Notifications\MemberVerifyEmailNotification;
 use Database\Factories\MemberFactory;
+use Illuminate\Auth\MustVerifyEmail as MustVerifyEmailTrait;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -25,10 +28,32 @@ use Spatie\Activitylog\Support\LogOptions;
     'is_active',
 ])]
 #[Hidden(['password', 'remember_token'])]
-class Member extends Authenticatable implements OAuthenticatable
+class Member extends Authenticatable implements MustVerifyEmail, OAuthenticatable
 {
     /** @use HasFactory<MemberFactory> */
-    use HasActivity, HasApiTokens, HasFactory, Notifiable;
+    use HasActivity, HasApiTokens, HasFactory, MustVerifyEmailTrait, Notifiable;
+
+    /**
+     * Send the queued member email verification notification.
+     */
+    public function sendEmailVerificationNotification(): void
+    {
+        if ($this->email === null || trim($this->email) === '') {
+            return;
+        }
+
+        $this->notify((new MemberVerifyEmailNotification(
+            requestedFromIp: request()?->ip(),
+        ))->afterCommit());
+    }
+
+    /**
+     * Get the email address that should be used for verification.
+     */
+    public function getEmailForVerification(): string
+    {
+        return (string) ($this->email ?? '');
+    }
 
     /**
      * Get the linked social OAuth accounts belonging to this member.

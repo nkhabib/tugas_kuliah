@@ -9,7 +9,9 @@ Route::prefix('member')->name('api.member.')->group(function (): void {
         ->name('register');
 
     Route::middleware('auth:member-api')->group(function (): void {
-        Route::get('/me', [MemberApiController::class, 'me'])->name('me');
+        Route::get('/me', [MemberApiController::class, 'me'])
+            ->middleware('member.verified')
+            ->name('me');
         Route::post('/logout', [MemberApiController::class, 'logout'])->name('logout');
     });
 });

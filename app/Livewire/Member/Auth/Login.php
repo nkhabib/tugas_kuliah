@@ -59,7 +59,7 @@ class Login extends Component
         $this->executeSafely(
             callback: function () use ($validated, $throttleKey): void {
                 try {
-                    $this->memberAuthService->login(
+                    $member = $this->memberAuthService->login(
                         credentials: [
                             'email' => $validated['email'],
                             'password' => $validated['password'],
@@ -73,6 +73,12 @@ class Login extends Component
                 }
 
                 RateLimiter::clear($throttleKey);
+
+                if ($member->email !== null && ! $member->hasVerifiedEmail()) {
+                    $this->redirect(route('member.verification.notice'), navigate: false);
+
+                    return;
+                }
 
                 $this->redirectIntended(default: route('member.dashboard'), navigate: false);
             },

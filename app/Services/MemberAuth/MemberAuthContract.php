@@ -18,6 +18,18 @@ interface MemberAuthContract
     public function register(array $data): Member;
 
     /**
+     * Resend the signed email verification link subject to 1-minute cooldown and 5/day limit.
+     */
+    public function resendVerificationEmail(Member $member): void;
+
+    /**
+     * Verify a member's email address from a signed verification link.
+     *
+     * @return array{member: Member, already_verified: bool}
+     */
+    public function verifyEmail(int $memberId, string $hash): array;
+
+    /**
      * Authenticate a member on the session-based "member" guard.
      *
      * @param  array{email: string, password: string}  $credentials

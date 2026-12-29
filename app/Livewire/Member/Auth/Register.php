@@ -75,7 +75,7 @@ class Register extends Component
                     request()->session()->regenerate();
                 }
 
-                $this->redirectIntended(default: route('member.dashboard'), navigate: false);
+                $this->redirect(route('member.verification.notice'), navigate: false);
             },
             onError: function (): void {
                 $this->addError('email', 'Terjadi kesalahan sistem saat mendaftarkan akun. Silakan coba lagi.');

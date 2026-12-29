@@ -5,7 +5,9 @@ namespace App\Services\MemberAuth;
 use App\Enums\SocialProvider;
 use App\Models\Member;
 use App\Models\MemberSocialAccount;
+use App\Support\EmailVerificationLimiter;
 use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -36,10 +38,14 @@ class MemberAuthServices implements MemberAuthContract
             $member = Member::query()->create([
                 'name' => $name,
                 'email' => $email,
+                'email_verified_at' => null,
                 'password' => $data['password'],
                 'sso_provider' => 'passport',
                 'is_active' => true,
             ]);
+
+            $member->sendEmailVerificationNotification();
+            EmailVerificationLimiter::recordSend($email);
 
             activity('member_auth')
                 ->event('registered')
@@ -51,8 +57,102 @@ class MemberAuthServices implements MemberAuthContract
                 ])
                 ->log('Registered a new member account.');
 
+            activity('member_auth')
+                ->event('verification_sent')
+                ->performedOn($member)
+                ->causedBy($member)
+                ->withProperties([
+                    'email' => $member->email,
+                    'daily_count' => EmailVerificationLimiter::dailyCount($email),
+                ])
+                ->log('Sent email verification link to member.');
+
             return $member;
         });
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function resendVerificationEmail(Member $member): void
+    {
+        $email = $member->email;
+
+        if ($email === null || trim($email) === '') {
+            throw new InvalidArgumentException('Akun member ini tidak memiliki alamat email untuk diverifikasi.');
+        }
+
+        if ($member->hasVerifiedEmail()) {
+            throw new InvalidArgumentException('Alamat email akun member Anda sudah terverifikasi.');
+        }
+
+        if (! $member->is_active) {
+            throw new InvalidArgumentException('Akun member Anda sedang dinonaktifkan.');
+        }
+
+        $limitMessage = EmailVerificationLimiter::failureMessage($email);
+
+        if ($limitMessage !== null) {
+            throw new InvalidArgumentException($limitMessage);
+        }
+
+        $member->sendEmailVerificationNotification();
+        EmailVerificationLimiter::recordSend($email);
+
+        activity('member_auth')
+            ->event('verification_sent')
+            ->performedOn($member)
+            ->causedBy($member)
+            ->withProperties([
+                'email' => $email,
+                'daily_count' => EmailVerificationLimiter::dailyCount($email),
+            ])
+            ->log('Resent email verification link to member.');
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function verifyEmail(int $memberId, string $hash): array
+    {
+        /** @var Member|null $member */
+        $member = Member::query()->find($memberId);
+
+        if ($member === null || $member->email === null || trim($member->email) === '') {
+            throw new InvalidArgumentException('Tautan verifikasi email tidak valid.');
+        }
+
+        if (! $member->is_active) {
+            throw new InvalidArgumentException('Akun member ini sedang dinonaktifkan.');
+        }
+
+        if (! hash_equals(sha1($member->getEmailForVerification()), strtolower($hash))) {
+            throw new InvalidArgumentException('Tautan verifikasi email tidak valid atau sudah tidak sesuai.');
+        }
+
+        if ($member->hasVerifiedEmail()) {
+            return [
+                'member' => $member,
+                'already_verified' => true,
+            ];
+        }
+
+        $member->markEmailAsVerified();
+        event(new Verified($member));
+
+        activity('member_auth')
+            ->event('email_verified')
+            ->performedOn($member)
+            ->causedBy($member)
+            ->withProperties([
+                'email' => $member->email,
+            ])
+            ->log('Verified member email address.');
+
+        return [
+            'member' => $member,
+            'already_verified' => false,
+        ];
     }
 
     /**

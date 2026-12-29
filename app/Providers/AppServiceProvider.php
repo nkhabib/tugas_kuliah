@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\UserRole;
 use App\Http\Middleware\EnsureAdminRole;
+use App\Http\Middleware\EnsureMemberEmailVerified;
 use App\Listeners\LogAuthActivity;
 use App\Models\User;
 use App\Services\Advertisement\AdvertisementContract;
@@ -83,6 +84,7 @@ class AppServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware([
             AuthenticateSession::class,
             EnsureAdminRole::class,
+            EnsureMemberEmailVerified::class,
             RoleMiddleware::class,
             PermissionMiddleware::class,
             RoleOrPermissionMiddleware::class,

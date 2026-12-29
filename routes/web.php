@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\ArticleMediaController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Member\MemberAuthController;
+use App\Http\Controllers\Member\MemberEmailVerificationController;
 use App\Http\Controllers\Member\SocialAuthController;
 use App\Http\Controllers\PublicAdvertisementController;
 use App\Http\Controllers\PublicArticleMediaController;
@@ -27,6 +28,7 @@ use App\Livewire\Admin\Settings;
 use App\Livewire\Admin\Users;
 use App\Livewire\Member\Auth\Login as MemberLogin;
 use App\Livewire\Member\Auth\Register as MemberRegister;
+use App\Livewire\Member\Auth\VerifyEmail as MemberVerifyEmail;
 use App\Livewire\Member\Dashboard as MemberDashboard;
 use Illuminate\Support\Facades\Route;
 
@@ -76,6 +78,12 @@ Route::prefix('member')->name('member.')->middleware('security.headers')->group(
     });
 
     Route::middleware(['throttle:web-pages'])->group(function (): void {
+        Route::get('/email/verify/{id}/{hash}', [MemberEmailVerificationController::class, 'verify'])
+            ->whereNumber('id')
+            ->where('hash', '[a-f0-9]{40}')
+            ->middleware('signed')
+            ->name('verification.verify');
+
         Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])
             ->whereIn('provider', SocialProvider::values())
             ->name('social.redirect');
@@ -86,7 +94,10 @@ Route::prefix('member')->name('member.')->middleware('security.headers')->group(
     });
 
     Route::middleware(['auth:member', 'throttle:web-pages'])->group(function (): void {
-        Route::get('/dashboard', MemberDashboard::class)->name('dashboard');
+        Route::get('/verify-email', MemberVerifyEmail::class)->name('verification.notice');
+        Route::get('/dashboard', MemberDashboard::class)
+            ->middleware('member.verified')
+            ->name('dashboard');
         Route::post('/logout', [MemberAuthController::class, 'logout'])->name('logout');
     });
 });

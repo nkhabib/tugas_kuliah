@@ -23,7 +23,9 @@ class SecurityHeaders
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set(
             'Referrer-Policy',
-            $request->routeIs('admin.password.reset') ? 'no-referrer' : 'strict-origin-when-cross-origin',
+            $request->routeIs('admin.password.reset', 'member.verification.verify')
+                ? 'no-referrer'
+                : 'strict-origin-when-cross-origin',
         );
 
         return $response;

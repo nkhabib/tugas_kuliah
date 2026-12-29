@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -15,9 +16,9 @@ class EnsureAdminRole
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $user = $request->user();
+        $user = $request->user('web');
 
-        if ($user === null || ! $user->canAccessAdmin()) {
+        if (! $user instanceof User || ! $user->canAccessAdmin()) {
             if ($request->is('api/*') || $request->expectsJson()) {
                 return response()->json([
                     'message' => 'Akses ditolak. Akun Anda tidak memiliki izin untuk mengakses panel admin.',

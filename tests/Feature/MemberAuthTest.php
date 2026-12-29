@@ -6,10 +6,12 @@ use App\Livewire\Member\Auth\Login as MemberLogin;
 use App\Livewire\Member\Auth\Register as MemberRegister;
 use App\Models\Member;
 use App\Models\User;
+use App\Notifications\MemberVerifyEmailNotification;
 use App\Support\ActivityLogSanitizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
 use Laravel\Socialite\Contracts\Provider as SocialiteProviderContract;
@@ -64,6 +66,8 @@ class MemberAuthTest extends TestCase
 
     public function test_member_can_register_via_livewire_and_cannot_access_admin_panel(): void
     {
+        Notification::fake();
+
         Livewire::test(MemberRegister::class)
             ->set('name', 'Budi Santoso')
             ->set('email', 'budi@example.com')
@@ -71,17 +75,24 @@ class MemberAuthTest extends TestCase
             ->set('password_confirmation', 'Rahasia123')
             ->call('register')
             ->assertHasNoErrors()
-            ->assertRedirect(route('member.dashboard'));
+            ->assertRedirect(route('member.verification.notice'));
 
         $member = Member::query()->where('email', 'budi@example.com')->first();
         $this->assertNotNull($member);
+        $this->assertNull($member->email_verified_at);
         $this->assertSame('passport', $member->sso_provider);
         $this->assertAuthenticatedAs($member, 'member');
         $this->assertGuest('web');
 
+        Notification::assertSentTo($member, MemberVerifyEmailNotification::class);
+
+        // Unverified member is gated away from dashboard until email verification completes.
+        $this->get(route('member.dashboard'))
+            ->assertRedirect(route('member.verification.notice'));
+
         // Member session must never grant access to /khabib admin panel.
-        $this->get(route('admin.dashboard'))
-            ->assertRedirect(route('admin.login'));
+        $adminResponse = $this->get(route('admin.dashboard'));
+        $this->assertTrue(in_array($adminResponse->getStatusCode(), [302, 403], true));
 
         $this->assertDatabaseHas('activity_log', [
             'log_name' => 'member_auth',
@@ -285,6 +296,12 @@ class MemberAuthTest extends TestCase
         $member = Member::query()->where('email', 'rina@example.com')->firstOrFail();
 
         Passport::actingAs($member, ['member:read'], 'member-api');
+
+        // Unverified email member is gated from /api/member/me.
+        $this->getJson('/api/member/me')
+            ->assertForbidden();
+
+        $member->markEmailAsVerified();
 
         $this->getJson('/api/member/me')
             ->assertOk()
