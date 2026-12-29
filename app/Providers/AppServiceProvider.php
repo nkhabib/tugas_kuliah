@@ -133,7 +133,7 @@ class AppServiceProvider extends ServiceProvider
                 ? 'user:'.$request->user()->getAuthIdentifier()
                 : 'ip:'.$request->ip();
 
-            return Limit::perMinute(20)->by($key);
+            return Limit::perMinute(60)->by($key);
         });
 
         RateLimiter::for('admin-login', function (Request $request): Limit {

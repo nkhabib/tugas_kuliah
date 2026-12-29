@@ -117,6 +117,9 @@ class MemberAuthTest extends TestCase
 
         $this->assertGuest('member');
 
+        $this->get(route('member.dashboard'))
+            ->assertRedirect(route('member.login'));
+
         $this->assertDatabaseHas('activity_log', [
             'log_name' => 'member_auth',
             'event' => 'login',
@@ -241,6 +244,7 @@ class MemberAuthTest extends TestCase
 
         parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
         $this->assertSame('http://127.0.0.1:8003/member/auth/google/callback', $query['redirect_uri'] ?? null);
+        $this->assertSame('select_account', $query['prompt'] ?? null);
     }
 
     public function test_socialite_callback_exception_is_logged_safely_without_leaking_internal_error(): void

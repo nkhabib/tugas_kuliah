@@ -42,7 +42,10 @@ class SocialAuthController extends Controller
                 }
 
                 return match ($provider) {
-                    SocialProvider::Google => $driver->scopes(['openid', 'profile', 'email'])->redirect(),
+                    SocialProvider::Google => $driver
+                        ->scopes(['openid', 'profile', 'email'])
+                        ->with(['prompt' => 'select_account'])
+                        ->redirect(),
                     SocialProvider::GitHub => $driver->scopes(['read:user', 'user:email'])->redirect(),
                     SocialProvider::Facebook => $driver->scopes(['email'])->redirect(),
                     SocialProvider::Instagram => $driver->redirect(),
