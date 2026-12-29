@@ -207,13 +207,27 @@ class MemberAuthServices implements MemberAuthContract
         $email = is_string($rawEmail) && trim($rawEmail) !== ''
             ? Str::lower(trim($rawEmail))
             : null;
+        $isEmailVerified = $email !== null && $this->isSocialEmailVerified($provider, $socialUser);
         $rawName = $socialUser->getName() ?: $socialUser->getNickname() ?: $email;
         $name = is_string($rawName) && trim($rawName) !== ''
             ? Str::limit(trim($rawName), 255, '')
             : 'Member '.$provider->label();
         $avatar = $this->sanitizeAvatarUrl($socialUser->getAvatar());
 
-        $member = DB::transaction(static function () use ($provider, $providerUserId, $email, $name, $avatar): Member {
+        /** @var Member|null $authenticatedMember */
+        $authenticatedMember = Auth::guard('member')->user();
+
+        if ($authenticatedMember instanceof Member) {
+            return $this->linkSocialAccountToAuthenticatedMember(
+                authenticatedMember: $authenticatedMember,
+                provider: $provider,
+                providerUserId: $providerUserId,
+                email: $email,
+                avatar: $avatar,
+            );
+        }
+
+        $member = DB::transaction(static function () use ($provider, $providerUserId, $email, $isEmailVerified, $name, $avatar): Member {
             $socialAccount = MemberSocialAccount::query()
                 ->with('member')
                 ->where('provider', $provider->value)
@@ -248,6 +262,19 @@ class MemberAuthServices implements MemberAuthContract
                     throw new InvalidArgumentException('Akun member Anda sedang dinonaktifkan. Silakan hubungi tim kami.');
                 }
 
+                // Auto-link by email only when BOTH the provider email and the existing member email are verified.
+                if (! $isEmailVerified) {
+                    throw new InvalidArgumentException(
+                        "Email ini sudah terdaftar. Demi keamanan, silakan masuk terlebih dahulu lalu hubungkan {$provider->label()} melalui halaman Akun Member.",
+                    );
+                }
+
+                if (! $existingMember->hasVerifiedEmail()) {
+                    throw new InvalidArgumentException(
+                        'Email ini sudah terdaftar namun belum diverifikasi. Silakan verifikasi email Anda terlebih dahulu sebelum masuk menggunakan akun sosial.',
+                    );
+                }
+
                 $isNewLink = true;
                 $targetMember = $existingMember;
 
@@ -259,12 +286,28 @@ class MemberAuthServices implements MemberAuthContract
                 $targetMember = Member::query()->create([
                     'name' => $name,
                     'email' => $email,
-                    'email_verified_at' => $email !== null ? now() : null,
+                    'email_verified_at' => $isEmailVerified ? now() : null,
                     'password' => null,
                     'avatar_url' => $avatar,
                     'sso_provider' => $provider->value,
                     'is_active' => true,
                 ]);
+
+                if ($email !== null && ! $isEmailVerified) {
+                    $targetMember->sendEmailVerificationNotification();
+                    EmailVerificationLimiter::recordSend($email);
+
+                    activity('member_auth')
+                        ->event('verification_sent')
+                        ->performedOn($targetMember)
+                        ->causedBy($targetMember)
+                        ->withProperties([
+                            'email' => $email,
+                            'daily_count' => EmailVerificationLimiter::dailyCount($email),
+                            'provider' => $provider->value,
+                        ])
+                        ->log('Sent email verification link to member.');
+                }
             }
 
             MemberSocialAccount::query()->updateOrCreate(
@@ -286,6 +329,7 @@ class MemberAuthServices implements MemberAuthContract
                 ->withProperties([
                     'provider' => $provider->value,
                     'email' => $targetMember->email,
+                    'email_verified' => $isEmailVerified,
                 ])
                 ->log($isNewLink
                     ? "Linked {$provider->value} account to member."
@@ -301,6 +345,95 @@ class MemberAuthServices implements MemberAuthContract
         }
 
         return $member;
+    }
+
+    /**
+     * Explicitly link a social OAuth account to the currently authenticated member without switching accounts.
+     */
+    private function linkSocialAccountToAuthenticatedMember(
+        Member $authenticatedMember,
+        SocialProvider $provider,
+        string $providerUserId,
+        ?string $email,
+        ?string $avatar,
+    ): Member {
+        if (! $authenticatedMember->is_active) {
+            throw new InvalidArgumentException('Akun member Anda sedang dinonaktifkan. Silakan hubungi tim kami.');
+        }
+
+        return DB::transaction(static function () use ($authenticatedMember, $provider, $providerUserId, $email, $avatar): Member {
+            $existingLink = MemberSocialAccount::query()
+                ->where('provider', $provider->value)
+                ->where('provider_user_id', $providerUserId)
+                ->first();
+
+            if ($existingLink !== null && $existingLink->member_id !== $authenticatedMember->id) {
+                throw new InvalidArgumentException(
+                    "Akun {$provider->label()} ini sudah terhubung dengan akun member lain.",
+                );
+            }
+
+            MemberSocialAccount::query()->updateOrCreate(
+                [
+                    'member_id' => $authenticatedMember->id,
+                    'provider' => $provider->value,
+                ],
+                [
+                    'provider_user_id' => $providerUserId,
+                    'provider_email' => $email,
+                    'avatar_url' => $avatar,
+                ],
+            );
+
+            if ($authenticatedMember->avatar_url === null && $avatar !== null) {
+                $authenticatedMember->forceFill(['avatar_url' => $avatar])->save();
+            }
+
+            activity('member_auth')
+                ->event('social_linked')
+                ->performedOn($authenticatedMember)
+                ->causedBy($authenticatedMember)
+                ->withProperties([
+                    'provider' => $provider->value,
+                    'email' => $authenticatedMember->email,
+                ])
+                ->log("Linked {$provider->value} account to member.");
+
+            return $authenticatedMember;
+        });
+    }
+
+    /**
+     * Determine whether the OAuth provider guarantees that the returned email address is verified.
+     */
+    private function isSocialEmailVerified(SocialProvider $provider, SocialiteUser $socialUser): bool
+    {
+        return match ($provider) {
+            // Socialite's GithubProvider strictly returns only the primary & verified email.
+            SocialProvider::GitHub => true,
+            // Google includes an explicit email_verified claim in the raw OIDC/user payload.
+            SocialProvider::Google => $this->hasGoogleVerifiedEmailClaim($socialUser),
+            // Facebook standard Graph API does not guarantee email verification; Instagram returns no email.
+            SocialProvider::Facebook, SocialProvider::Instagram => false,
+        };
+    }
+
+    /**
+     * Check Google's raw user payload strictly for a boolean true email_verified claim.
+     */
+    private function hasGoogleVerifiedEmailClaim(SocialiteUser $socialUser): bool
+    {
+        if (! method_exists($socialUser, 'getRaw')) {
+            return false;
+        }
+
+        $raw = $socialUser->getRaw();
+
+        if (! is_array($raw)) {
+            return false;
+        }
+
+        return ($raw['email_verified'] ?? $raw['verified_email'] ?? false) === true;
     }
 
     /**

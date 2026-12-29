@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
 use Laravel\Socialite\Contracts\Provider as SocialiteProviderContract;
-use Laravel\Socialite\Contracts\User as SocialiteUserContract;
 use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\User as SocialiteTwoUser;
 use Livewire\Livewire;
 use Mockery;
 use RuntimeException;
@@ -164,25 +164,28 @@ class MemberAuthTest extends TestCase
 
     public function test_socialite_callback_creates_and_links_accounts_across_providers(): void
     {
+        Notification::fake();
+
         $this->configureSocialProvider('google');
         $this->configureSocialProvider('github');
         $this->configureSocialProvider('facebook');
         $this->configureSocialProvider('instagram');
 
-        // 1. First login via Google creates a new member.
-        $this->mockSocialiteUser('google', 'google-100', 'Andi Google', 'andi@example.com', 'https://example.com/g.png');
+        // 1. First login via verified Google creates a verified member.
+        $this->mockSocialiteUser('google', 'google-100', 'Andi Google', 'andi@example.com', 'https://example.com/g.png', ['email_verified' => true]);
 
         $this->get(route('member.social.callback', ['provider' => 'google', 'code' => 'abc', 'state' => 'xyz']))
             ->assertRedirect(route('member.dashboard'));
 
         $member = Member::query()->where('email', 'andi@example.com')->first();
         $this->assertNotNull($member);
+        $this->assertNotNull($member->email_verified_at);
         $this->assertSame('google', $member->sso_provider);
         $this->assertAuthenticatedAs($member, 'member');
 
         $this->post(route('member.logout'));
 
-        // 2. Subsequent login via GitHub with same email links to the existing member.
+        // 2. Subsequent login via GitHub (primary & verified email) auto-links to the verified member.
         $this->mockSocialiteUser('github', 'gh-200', 'Andi GitHub', 'andi@example.com', 'https://example.com/gh.png');
 
         $this->get(route('member.social.callback', ['provider' => 'github', 'code' => 'abc', 'state' => 'xyz']))
@@ -197,7 +200,20 @@ class MemberAuthTest extends TestCase
 
         $this->post(route('member.logout'));
 
-        // 3. Facebook login with same email links cleanly.
+        // 3. Guest Facebook login with unverified email matching existing member is BLOCKED from auto-linking.
+        $this->mockSocialiteUser('facebook', 'fb-300', 'Andi FB', 'andi@example.com', null);
+
+        $this->get(route('member.social.callback', ['provider' => 'facebook', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.login'))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseMissing('member_social_accounts', [
+            'provider' => 'facebook',
+            'provider_user_id' => 'fb-300',
+        ]);
+
+        // 4. Explicit linking from authenticated member session links Facebook & Instagram to the SAME member.
+        $this->actingAs($member, 'member');
         $this->mockSocialiteUser('facebook', 'fb-300', 'Andi FB', 'andi@example.com', null);
 
         $this->get(route('member.social.callback', ['provider' => 'facebook', 'code' => 'abc', 'state' => 'xyz']))
@@ -209,24 +225,83 @@ class MemberAuthTest extends TestCase
             'provider_user_id' => 'fb-300',
         ]);
 
-        $this->post(route('member.logout'));
-
-        // 4. Instagram login without email still creates a valid member account.
         $this->mockSocialiteUser('instagram', 'ig-400', 'andi_ig', null, 'https://example.com/ig.png');
 
         $this->get(route('member.social.callback', ['provider' => 'instagram', 'code' => 'abc', 'state' => 'xyz']))
             ->assertRedirect(route('member.dashboard'));
 
+        $this->assertSame(1, Member::query()->where('email', 'andi@example.com')->count());
         $this->assertDatabaseHas('member_social_accounts', [
+            'member_id' => $member->id,
             'provider' => 'instagram',
             'provider_user_id' => 'ig-400',
             'provider_email' => null,
         ]);
 
+        $this->post(route('member.logout'));
+
+        // 5. Guest Instagram login without email still creates a standalone member account.
+        $this->mockSocialiteUser('instagram', 'ig-500', 'budi_ig', null, 'https://example.com/ig2.png');
+
+        $this->get(route('member.social.callback', ['provider' => 'instagram', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.dashboard'));
+
         $igMember = Member::query()->where('sso_provider', 'instagram')->first();
         $this->assertNotNull($igMember);
         $this->assertNull($igMember->email);
-        $this->assertSame('andi_ig', $igMember->name);
+        $this->assertSame('budi_ig', $igMember->name);
+    }
+
+    public function test_socialite_blocks_unverified_google_and_unverified_existing_account_auto_link(): void
+    {
+        Notification::fake();
+
+        $this->configureSocialProvider('google');
+        $this->configureSocialProvider('facebook');
+
+        $verifiedMember = Member::factory()->create([
+            'email' => 'korban@example.com',
+            'email_verified_at' => now(),
+        ]);
+
+        // Google with email_verified = false must NOT auto-link.
+        $this->mockSocialiteUser('google', 'google-unverified', 'Fake Google', 'korban@example.com', null, ['email_verified' => false]);
+
+        $this->get(route('member.social.callback', ['provider' => 'google', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.login'))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseMissing('member_social_accounts', [
+            'member_id' => $verifiedMember->id,
+            'provider' => 'google',
+        ]);
+
+        // Verified Google must NOT silently merge into an unverified local email+password account.
+        $unverifiedMember = Member::factory()->create([
+            'email' => 'belumverif@example.com',
+            'email_verified_at' => null,
+        ]);
+
+        $this->mockSocialiteUser('google', 'google-ok', 'Real Google', 'belumverif@example.com', null, ['email_verified' => true]);
+
+        $this->get(route('member.social.callback', ['provider' => 'google', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.login'))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseMissing('member_social_accounts', [
+            'member_id' => $unverifiedMember->id,
+            'provider' => 'google',
+        ]);
+
+        // New member via Facebook (unverified email) starts unverified and receives verification email.
+        $this->mockSocialiteUser('facebook', 'fb-new', 'Baru FB', 'barufb@example.com', null);
+
+        $this->get(route('member.social.callback', ['provider' => 'facebook', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.verification.notice'));
+
+        $fbMember = Member::query()->where('email', 'barufb@example.com')->firstOrFail();
+        $this->assertNull($fbMember->email_verified_at);
+        Notification::assertSentTo($fbMember, MemberVerifyEmailNotification::class);
     }
 
     public function test_socialite_unconfigured_provider_redirects_with_safe_error(): void
@@ -379,19 +454,25 @@ class MemberAuthTest extends TestCase
         Config::set("services.{$provider}.redirect", "http://localhost/member/auth/{$provider}/callback");
     }
 
+    /**
+     * @param  array<string, mixed>  $raw
+     */
     private function mockSocialiteUser(
         string $provider,
         string $id,
         string $name,
         ?string $email,
         ?string $avatar,
+        array $raw = [],
     ): void {
-        $socialUser = Mockery::mock(SocialiteUserContract::class);
-        $socialUser->shouldReceive('getId')->andReturn($id);
-        $socialUser->shouldReceive('getName')->andReturn($name);
-        $socialUser->shouldReceive('getNickname')->andReturn($name);
-        $socialUser->shouldReceive('getEmail')->andReturn($email);
-        $socialUser->shouldReceive('getAvatar')->andReturn($avatar);
+        $socialUser = new SocialiteTwoUser;
+        $socialUser->setRaw($raw)->map([
+            'id' => $id,
+            'name' => $name,
+            'nickname' => $name,
+            'email' => $email,
+            'avatar' => $avatar,
+        ]);
 
         $driver = Mockery::mock(SocialiteProviderContract::class);
         $driver->shouldReceive('user')->once()->andReturn($socialUser);

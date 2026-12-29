@@ -87,7 +87,11 @@ class SocialAuthController extends Controller
                 }
 
                 $socialUser = $driver->user();
-                $this->memberAuthService->loginOrRegisterFromSocial($provider, $socialUser);
+                $member = $this->memberAuthService->loginOrRegisterFromSocial($provider, $socialUser);
+
+                if ($member->email !== null && ! $member->hasVerifiedEmail()) {
+                    return redirect()->route('member.verification.notice');
+                }
 
                 return redirect()->intended(route('member.dashboard'));
             },
