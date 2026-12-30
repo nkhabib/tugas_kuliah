@@ -22,31 +22,31 @@ class RateLimitTest extends TestCase
         RateLimiter::clear(md5('web-pagesip:127.0.0.1'));
     }
 
-    public function test_public_pages_are_rate_limited_to_20_requests_per_minute(): void
+    public function test_public_pages_are_rate_limited_to_60_requests_per_minute(): void
     {
-        for ($i = 1; $i <= 20; $i++) {
+        for ($i = 1; $i <= 60; $i++) {
             $response = $this->get(route('home'));
             $response->assertOk()
-                ->assertHeader('X-RateLimit-Limit', 20);
+                ->assertHeader('X-RateLimit-Limit', 60);
         }
 
         $blocked = $this->get(route('home'));
         $blocked->assertStatus(429)
             ->assertSee('Terlalu Banyak Permintaan')
-            ->assertSee('20 permintaan per menit');
+            ->assertSee('60 permintaan per menit');
         $this->assertStringNotContainsStringIgnoringCase('laravel', $blocked->getContent());
     }
 
-    public function test_admin_pages_share_the_20_requests_per_minute_limiter(): void
+    public function test_admin_pages_share_the_60_requests_per_minute_limiter(): void
     {
         $this->seed(RolePermissionSeeder::class);
         $admin = User::factory()->admin()->create();
         $this->actingAs($admin);
 
-        for ($i = 1; $i <= 20; $i++) {
+        for ($i = 1; $i <= 60; $i++) {
             $this->get(route('admin.dashboard'))
                 ->assertOk()
-                ->assertHeader('X-RateLimit-Limit', 20);
+                ->assertHeader('X-RateLimit-Limit', 60);
         }
 
         $this->get(route('admin.articles.index'))
@@ -67,8 +67,8 @@ class RateLimitTest extends TestCase
             'published_at' => now()->subMinute(),
         ]);
 
-        // Exhaust the 20/min page quota first
-        for ($i = 1; $i <= 20; $i++) {
+        // Exhaust the 60/min page quota first
+        for ($i = 1; $i <= 60; $i++) {
             $this->get(route('home'))->assertOk();
         }
         $this->get(route('home'))->assertStatus(429);
