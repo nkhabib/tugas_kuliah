@@ -78,6 +78,11 @@
                 </div>
             @endif
             <div class="pt-2 text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                <p class="flex flex-wrap md:justify-end items-center gap-x-2 gap-y-1">
+                    <a href="{{ route('legal.privacy') }}" class="text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline">Kebijakan Privasi</a>
+                    <span aria-hidden="true">&bull;</span>
+                    <a href="{{ route('legal.data-deletion') }}" class="text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline">Hapus Data</a>
+                </p>
                 <p>{{ $copyrightText }}</p>
                 @if ($address)
                     <p>{{ $address }}</p>

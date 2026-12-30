@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureAdminRole;
+use App\Http\Middleware\EnsureMemberEmailVerified;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\ErrorLogger;
 use Illuminate\Foundation\Application;
@@ -32,15 +33,22 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
             'admin.role' => EnsureAdminRole::class,
+            'member.verified' => EnsureMemberEmailVerified::class,
             'security.headers' => SecurityHeaders::class,
         ]);
 
         $middleware->redirectGuestsTo(
-            fn (Request $request): ?string => ($request->is('api/*') || $request->expectsJson()) ? null : route('admin.login'),
+            fn (Request $request): ?string => match (true) {
+                $request->is('api/*') || $request->expectsJson() => null,
+                $request->is('member', 'member/*', 'oauth/*') => route('member.login'),
+                default => route('admin.login'),
+            },
         );
 
         $middleware->redirectUsersTo(
-            fn (): string => route('admin.dashboard'),
+            fn (Request $request): string => $request->is('member', 'member/*')
+                ? route('member.dashboard')
+                : route('admin.dashboard'),
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
@@ -52,6 +60,16 @@ return Application::configure(basePath: dirname(__DIR__))
                 return redirect()
                     ->route('admin.password.request')
                     ->with('error', 'Tautan reset password tidak valid atau telah kedaluwarsa (berlaku 15 menit). Silakan minta tautan baru.');
+            }
+
+            if ($request->routeIs('member.verification.verify')) {
+                $targetRoute = $request->user('member') !== null
+                    ? 'member.verification.notice'
+                    : 'member.login';
+
+                return redirect()
+                    ->route($targetRoute)
+                    ->with('error', 'Tautan verifikasi email tidak valid atau telah kedaluwarsa. Silakan kirim ulang email verifikasi.');
             }
 
             return null;

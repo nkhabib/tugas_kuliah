@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\UserRole;
 use App\Http\Middleware\EnsureAdminRole;
+use App\Http\Middleware\EnsureMemberEmailVerified;
 use App\Listeners\LogAuthActivity;
 use App\Models\User;
 use App\Services\Advertisement\AdvertisementContract;
@@ -11,6 +12,7 @@ use App\Services\SiteSetting\SiteSettingContract;
 use App\Support\ActivityLogSanitizer;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Event;
@@ -22,7 +24,10 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View as BladeView;
+use Laravel\Passport\Passport;
 use Livewire\Livewire;
+use SocialiteProviders\Instagram\Provider as InstagramProvider;
+use SocialiteProviders\Manager\SocialiteWasCalled;
 use Spatie\Activitylog\Actions\LogActivityAction;
 use Spatie\Activitylog\Contracts\Activity as ActivityContract;
 use Spatie\Activitylog\Facades\Activity;
@@ -45,7 +50,21 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Gate::before(fn (User $user): ?bool => $user->hasRole(UserRole::SuperAdmin) ? true : null);
+        Gate::before(fn (Authenticatable $user): ?bool => $user instanceof User && $user->hasRole(UserRole::SuperAdmin) ? true : null);
+
+        Passport::tokensExpireIn(now()->addMinutes(15));
+        Passport::refreshTokensExpireIn(now()->addDays(30));
+        Passport::personalAccessTokensExpireIn(now()->addDays(30));
+        Passport::tokensCan([
+            'member:read' => 'Membaca profil dan status akun member.',
+            'member:write' => 'Memperbarui profil akun member.',
+        ]);
+        Passport::setDefaultScope(['member:read']);
+        Passport::authorizationView('member.oauth.authorize');
+
+        Event::listen(static function (SocialiteWasCalled $event): void {
+            $event->extendSocialite('instagram', InstagramProvider::class);
+        });
 
         LogActivityAction::clearBeforeLoggingCallbacks();
         Activity::beforeLogging(static function (ActivityContract $activity): void {
@@ -54,7 +73,7 @@ class AppServiceProvider extends ServiceProvider
 
         Event::subscribe(LogAuthActivity::class);
 
-        View::composer(['welcome', 'articles.show', 'layouts.public', 'layouts.app', 'layouts.auth', 'components.admin.sidebar'], function (BladeView $view): void {
+        View::composer(['welcome', 'articles.show', 'layouts.public', 'layouts.app', 'layouts.auth', 'components.admin.sidebar', 'member.oauth.authorize'], function (BladeView $view): void {
             $view->with('siteSettings', app(SiteSettingContract::class)->get());
         });
 
@@ -65,6 +84,7 @@ class AppServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware([
             AuthenticateSession::class,
             EnsureAdminRole::class,
+            EnsureMemberEmailVerified::class,
             RoleMiddleware::class,
             PermissionMiddleware::class,
             RoleOrPermissionMiddleware::class,
@@ -115,7 +135,7 @@ class AppServiceProvider extends ServiceProvider
                 ? 'user:'.$request->user()->getAuthIdentifier()
                 : 'ip:'.$request->ip();
 
-            return Limit::perMinute(20)->by($key);
+            return Limit::perMinute(60)->by($key);
         });
 
         RateLimiter::for('admin-login', function (Request $request): Limit {
@@ -128,6 +148,12 @@ class AppServiceProvider extends ServiceProvider
             $email = Str::transliterate(Str::lower((string) $request->input('email', '')));
 
             return Limit::perMinute(3)->by($email.'|'.$request->ip());
+        });
+
+        RateLimiter::for('member-auth', function (Request $request): Limit {
+            $email = Str::transliterate(Str::lower((string) $request->input('email', '')));
+
+            return Limit::perMinute(5)->by($email.'|'.$request->ip());
         });
     }
 }
