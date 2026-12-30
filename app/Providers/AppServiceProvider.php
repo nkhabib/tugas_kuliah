@@ -26,6 +26,7 @@ use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View as BladeView;
 use Laravel\Passport\Passport;
 use Livewire\Livewire;
+use SocialiteProviders\Discord\Provider as DiscordProvider;
 use SocialiteProviders\Instagram\Provider as InstagramProvider;
 use SocialiteProviders\Manager\SocialiteWasCalled;
 use Spatie\Activitylog\Actions\LogActivityAction;
@@ -68,6 +69,7 @@ class AppServiceProvider extends ServiceProvider
         Passport::authorizationView('member.oauth.authorize');
 
         Event::listen(static function (SocialiteWasCalled $event): void {
+            $event->extendSocialite('discord', DiscordProvider::class);
             $event->extendSocialite('instagram', InstagramProvider::class);
         });
 

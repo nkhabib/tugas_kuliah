@@ -53,6 +53,9 @@ class SocialAuthController extends Controller
                         ->with(['prompt' => 'select_account'])
                         ->redirect(),
                     SocialProvider::GitHub => $driver->scopes(['read:user', 'user:email'])->redirect(),
+                    SocialProvider::Discord => (method_exists($driver, 'withConsent') ? $driver->withConsent() : $driver)
+                        ->scopes(['identify', 'email'])
+                        ->redirect(),
                     SocialProvider::Facebook => $driver->scopes(['public_profile', 'email'])->redirect(),
                     SocialProvider::Instagram => $driver->redirect(),
                 };

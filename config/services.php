@@ -56,6 +56,13 @@ return [
         'redirect' => env('GITHUB_REDIRECT_URI'),
     ],
 
+    'discord' => [
+        'enabled' => filter_var(env('DISCORD_LOGIN_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'client_id' => env('DISCORD_CLIENT_ID'),
+        'client_secret' => env('DISCORD_CLIENT_SECRET'),
+        'redirect' => env('DISCORD_REDIRECT_URI'),
+    ],
+
     'facebook' => [
         'enabled' => filter_var(env('FACEBOOK_LOGIN_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
         'client_id' => env('FACEBOOK_CLIENT_ID'),

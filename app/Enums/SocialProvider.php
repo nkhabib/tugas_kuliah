@@ -6,6 +6,7 @@ enum SocialProvider: string
 {
     case Google = 'google';
     case GitHub = 'github';
+    case Discord = 'discord';
     case Facebook = 'facebook';
     case Instagram = 'instagram';
 
@@ -17,6 +18,7 @@ enum SocialProvider: string
         return match ($this) {
             self::Google => 'Google (Gmail)',
             self::GitHub => 'GitHub',
+            self::Discord => 'Discord',
             self::Facebook => 'Facebook',
             self::Instagram => 'Instagram',
         };
