@@ -27,6 +27,12 @@ class SocialAuthController extends Controller
         $validated = $request->validated();
         $provider = SocialProvider::from($validated['provider']);
 
+        if (! $provider->isEnabled()) {
+            return redirect()
+                ->route(auth('member')->check() ? 'member.dashboard' : 'member.login')
+                ->with('error', "Login dengan {$provider->label()} sedang dinonaktifkan sementara.");
+        }
+
         if (! $provider->isConfigured()) {
             return redirect()
                 ->route('member.login')
@@ -65,6 +71,12 @@ class SocialAuthController extends Controller
     {
         $validated = $request->validated();
         $provider = SocialProvider::from($validated['provider']);
+
+        if (! $provider->isEnabled()) {
+            return redirect()
+                ->route(auth('member')->check() ? 'member.dashboard' : 'member.login')
+                ->with('error', "Login dengan {$provider->label()} sedang dinonaktifkan sementara.");
+        }
 
         if (! empty($validated['error'])) {
             return redirect()

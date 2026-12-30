@@ -46,10 +46,15 @@ class Dashboard extends Component
         $linkedProviders = $member->socialAccounts
             ->keyBy('provider');
 
+        $visibleProviders = array_values(array_filter(
+            SocialProvider::cases(),
+            static fn (SocialProvider $provider): bool => $provider->isEnabled() || $linkedProviders->has($provider->value),
+        ));
+
         return view('livewire.member.dashboard', [
             'member' => $member,
             'profilePayload' => $this->memberAuthService->formatProfilePayload($member),
-            'providers' => SocialProvider::cases(),
+            'providers' => $visibleProviders,
             'linkedProviders' => $linkedProviders,
         ]);
     }

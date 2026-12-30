@@ -3,10 +3,11 @@
 ])
 
 @php
-    $providers = \App\Enums\SocialProvider::cases();
+    $providers = \App\Enums\SocialProvider::enabledCases();
     $verb = $mode === 'register' ? 'Daftar dengan' : 'Masuk dengan';
 @endphp
 
+@if ($providers !== [])
 <div class="space-y-3">
     <div class="relative flex items-center py-1">
         <div class="grow border-t border-slate-300/80 dark:border-slate-700"></div>
@@ -16,7 +17,7 @@
         <div class="grow border-t border-slate-300/80 dark:border-slate-700"></div>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+    <div class="grid grid-cols-1 {{ count($providers) > 1 ? 'sm:grid-cols-2' : '' }} gap-2.5">
         @foreach ($providers as $provider)
             @php
                 $isConfigured = $provider->isConfigured();
@@ -65,3 +66,4 @@
         @endforeach
     </div>
 </div>
+@endif

@@ -50,8 +50,8 @@ class MemberAuthTest extends TestCase
             ->assertSee('Masuk ke Akun Member')
             ->assertSee('Gmail')
             ->assertSee('GitHub')
-            ->assertSee('Facebook')
-            ->assertSee('Instagram')
+            ->assertDontSee('Facebook')
+            ->assertDontSee('Instagram')
             ->assertDontSee('Laravel');
 
         $this->get(route('member.register'))
@@ -59,9 +59,33 @@ class MemberAuthTest extends TestCase
             ->assertSee('Buat Akun Member')
             ->assertSee('Gmail')
             ->assertSee('GitHub')
-            ->assertSee('Facebook')
-            ->assertSee('Instagram')
+            ->assertDontSee('Facebook')
+            ->assertDontSee('Instagram')
             ->assertDontSee('Laravel');
+    }
+
+    public function test_disabled_social_providers_are_blocked_on_direct_routes_and_hidden_on_dashboard(): void
+    {
+        Config::set('services.facebook.enabled', false);
+        Config::set('services.instagram.enabled', false);
+
+        $this->get(route('member.social.redirect', ['provider' => 'facebook']))
+            ->assertRedirect(route('member.login'))
+            ->assertSessionHas('error');
+
+        $this->get(route('member.social.callback', ['provider' => 'instagram', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.login'))
+            ->assertSessionHas('error');
+
+        $member = Member::factory()->create();
+
+        $this->actingAs($member, 'member')
+            ->get(route('member.dashboard'))
+            ->assertOk()
+            ->assertSee('Google (Gmail)')
+            ->assertSee('GitHub')
+            ->assertDontSee('Facebook')
+            ->assertDontSee('Instagram');
     }
 
     public function test_member_can_register_via_livewire_and_cannot_access_admin_panel(): void
@@ -336,6 +360,7 @@ class MemberAuthTest extends TestCase
     public function test_facebook_redirect_uses_callback_route_fallback_and_valid_scopes(): void
     {
         Config::set('app.url', 'http://127.0.0.1:8003/');
+        Config::set('services.facebook.enabled', true);
         Config::set('services.facebook.client_id', 'test-fb-id');
         Config::set('services.facebook.client_secret', 'test-fb-secret');
         Config::set('services.facebook.redirect', '');
@@ -469,6 +494,7 @@ class MemberAuthTest extends TestCase
 
     private function configureSocialProvider(string $provider): void
     {
+        Config::set("services.{$provider}.enabled", true);
         Config::set("services.{$provider}.client_id", "test-{$provider}-id");
         Config::set("services.{$provider}.client_secret", "test-{$provider}-secret");
         Config::set("services.{$provider}.redirect", "http://localhost/member/auth/{$provider}/callback");
