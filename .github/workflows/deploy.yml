@@ -64,7 +64,11 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
 
-            docker compose up -d --build --remove-orphans
+            docker compose build
+            docker compose up -d --wait db
+            docker compose up -d --force-recreate --no-deps --wait app
+            docker compose up -d --force-recreate --no-deps scheduler
+            docker compose up -d --remove-orphans nginx
             docker compose exec -T -u www-data -e COMPOSER_HOME=/tmp/composer app composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
             docker image prune -f
             docker compose ps

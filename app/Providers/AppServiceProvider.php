@@ -52,6 +52,11 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::before(fn (Authenticatable $user): ?bool => $user instanceof User && $user->hasRole(UserRole::SuperAdmin) ? true : null);
 
+        $persistentPassportPath = storage_path('app/private/passport');
+        if (is_file($persistentPassportPath.'/oauth-private.key') || ! is_file(storage_path('oauth-private.key'))) {
+            Passport::loadKeysFrom($persistentPassportPath);
+        }
+
         Passport::tokensExpireIn(now()->addMinutes(15));
         Passport::refreshTokensExpireIn(now()->addDays(30));
         Passport::personalAccessTokensExpireIn(now()->addDays(30));

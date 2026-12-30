@@ -8,6 +8,7 @@ role="${CONTAINER_ROLE:-app}"
 ensure_directories() {
     mkdir -p \
         storage/app/private \
+        storage/app/private/passport \
         storage/app/public \
         storage/framework/cache/data \
         storage/framework/sessions \
@@ -18,6 +19,28 @@ ensure_directories() {
 
     chown -R www-data:www-data storage bootstrap/cache
     chmod -R ug+rwX storage bootstrap/cache
+
+    # Keep Passport RSA key files strictly permissioned even after recursive chmod.
+    if [ -f storage/app/private/passport/oauth-private.key ]; then
+        chmod 600 storage/app/private/passport/oauth-private.key
+    fi
+    if [ -f storage/app/private/passport/oauth-public.key ]; then
+        chmod 600 storage/app/private/passport/oauth-public.key
+    fi
+}
+
+ensure_passport_keys() {
+    if [ -n "${PASSPORT_PRIVATE_KEY:-}" ] && [ -n "${PASSPORT_PUBLIC_KEY:-}" ]; then
+        return 0
+    fi
+
+    if [ ! -f storage/app/private/passport/oauth-private.key ] || [ ! -f storage/app/private/passport/oauth-public.key ]; then
+        echo "[entrypoint:app] Membuat Passport OAuth keys di storage/app/private/passport..."
+        su-exec www-data php artisan passport:keys --no-interaction
+    fi
+
+    chown www-data:www-data storage/app/private/passport/oauth-*.key
+    chmod 600 storage/app/private/passport/oauth-private.key storage/app/private/passport/oauth-public.key
 }
 
 validate_environment() {
@@ -75,6 +98,8 @@ if [ "${role}" = "app" ]; then
     if [ ! -L public/storage ]; then
         su-exec www-data php artisan storage:link --no-interaction || true
     fi
+
+    ensure_passport_keys
 
     if [ "${AUTO_MIGRATE:-true}" = "true" ]; then
         echo "[entrypoint:app] Menjalankan migrasi database..."
