@@ -63,6 +63,13 @@ return [
         'redirect' => env('DISCORD_REDIRECT_URI'),
     ],
 
+    'linkedin-openid' => [
+        'enabled' => filter_var(env('LINKEDIN_LOGIN_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'client_id' => env('LINKEDIN_CLIENT_ID'),
+        'client_secret' => env('LINKEDIN_CLIENT_SECRET'),
+        'redirect' => env('LINKEDIN_REDIRECT_URI'),
+    ],
+
     'facebook' => [
         'enabled' => filter_var(env('FACEBOOK_LOGIN_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
         'client_id' => env('FACEBOOK_CLIENT_ID'),

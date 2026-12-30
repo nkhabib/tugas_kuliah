@@ -41,7 +41,7 @@ class SocialAuthController extends Controller
 
         return ErrorLogger::run(
             callback: static function () use ($provider): SymfonyRedirectResponse {
-                $driver = Socialite::driver($provider->value);
+                $driver = Socialite::driver($provider->driverName());
 
                 if (method_exists($driver, 'redirectUrl')) {
                     $driver->redirectUrl($provider->redirectUri());
@@ -56,6 +56,7 @@ class SocialAuthController extends Controller
                     SocialProvider::Discord => (method_exists($driver, 'withConsent') ? $driver->withConsent() : $driver)
                         ->scopes(['identify', 'email'])
                         ->redirect(),
+                    SocialProvider::LinkedIn => $driver->scopes(['openid', 'profile', 'email'])->redirect(),
                     SocialProvider::Facebook => $driver->scopes(['public_profile', 'email'])->redirect(),
                     SocialProvider::Instagram => $driver->redirect(),
                 };
@@ -95,7 +96,7 @@ class SocialAuthController extends Controller
 
         return ErrorLogger::run(
             callback: function () use ($provider): RedirectResponse {
-                $driver = Socialite::driver($provider->value);
+                $driver = Socialite::driver($provider->driverName());
 
                 if (method_exists($driver, 'redirectUrl')) {
                     $driver->redirectUrl($provider->redirectUri());

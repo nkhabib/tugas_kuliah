@@ -415,6 +415,8 @@ class MemberAuthServices implements MemberAuthContract
             SocialProvider::Google => $this->hasVerifiedEmailClaim($socialUser, ['email_verified', 'verified_email']),
             // Discord's /users/@me payload includes a boolean verified field for the email address.
             SocialProvider::Discord => $this->hasVerifiedEmailClaim($socialUser, ['verified']),
+            // LinkedIn OpenID Connect /v2/userinfo includes an explicit email_verified boolean claim.
+            SocialProvider::LinkedIn => $this->hasVerifiedEmailClaim($socialUser, ['email_verified']),
             // Facebook standard Graph API does not guarantee email verification; Instagram returns no email.
             SocialProvider::Facebook, SocialProvider::Instagram => false,
         };
