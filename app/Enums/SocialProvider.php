@@ -37,6 +37,14 @@ enum SocialProvider: string
     }
 
     /**
+     * Determine whether this provider is currently enabled in application config.
+     */
+    public function isEnabled(): bool
+    {
+        return (bool) config("services.{$this->value}.enabled", false);
+    }
+
+    /**
      * Determine whether OAuth credentials are configured for this provider.
      */
     public function isConfigured(): bool
@@ -45,6 +53,19 @@ enum SocialProvider: string
         $clientSecret = trim((string) config("services.{$this->value}.client_secret", ''));
 
         return $clientId !== '' && $clientSecret !== '' && $this->redirectUri() !== '';
+    }
+
+    /**
+     * Return all currently enabled social providers.
+     *
+     * @return list<self>
+     */
+    public static function enabledCases(): array
+    {
+        return array_values(array_filter(
+            self::cases(),
+            static fn (self $provider): bool => $provider->isEnabled(),
+        ));
     }
 
     /**
