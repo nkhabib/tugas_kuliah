@@ -7,6 +7,7 @@
     $verb = $mode === 'register' ? 'Daftar dengan' : 'Masuk dengan';
 @endphp
 
+
 @if ($providers !== [])
 <div class="space-y-3">
     <div class="relative flex items-center py-1">
