@@ -51,6 +51,7 @@ class MemberAuthTest extends TestCase
             ->assertSee('Gmail')
             ->assertSee('GitHub')
             ->assertSee('Discord')
+            ->assertSee('LinkedIn')
             ->assertDontSee('Facebook')
             ->assertDontSee('Instagram')
             ->assertDontSee('Laravel');
@@ -61,6 +62,7 @@ class MemberAuthTest extends TestCase
             ->assertSee('Gmail')
             ->assertSee('GitHub')
             ->assertSee('Discord')
+            ->assertSee('LinkedIn')
             ->assertDontSee('Facebook')
             ->assertDontSee('Instagram')
             ->assertDontSee('Laravel');
@@ -87,6 +89,7 @@ class MemberAuthTest extends TestCase
             ->assertSee('Google (Gmail)')
             ->assertSee('GitHub')
             ->assertSee('Discord')
+            ->assertSee('LinkedIn')
             ->assertDontSee('Facebook')
             ->assertDontSee('Instagram');
     }
@@ -450,6 +453,77 @@ class MemberAuthTest extends TestCase
         $discMember = Member::query()->where('email', 'barudisc@example.com')->firstOrFail();
         $this->assertNull($discMember->email_verified_at);
         Notification::assertSentTo($discMember, MemberVerifyEmailNotification::class);
+    }
+
+    public function test_linkedin_redirect_and_verified_email_rules(): void
+    {
+        Notification::fake();
+
+        Config::set('app.url', 'http://127.0.0.1:8003/');
+        Config::set('services.linkedin-openid.enabled', true);
+        Config::set('services.linkedin-openid.client_id', 'test-li-id');
+        Config::set('services.linkedin-openid.client_secret', 'test-li-secret');
+        Config::set('services.linkedin-openid.redirect', '');
+
+        $response = $this->get('http://127.0.0.1:8003/member/auth/linkedin/redirect');
+        $response->assertRedirect();
+
+        $location = (string) $response->headers->get('Location');
+        $this->assertStringStartsWith('https://www.linkedin.com/oauth/v2/authorization', $location);
+
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $this->assertSame('http://127.0.0.1:8003/member/auth/linkedin/callback', $query['redirect_uri'] ?? null);
+
+        $scopes = explode(' ', (string) ($query['scope'] ?? ''));
+        $this->assertContains('openid', $scopes);
+        $this->assertContains('profile', $scopes);
+        $this->assertContains('email', $scopes);
+
+        // Verified LinkedIn email auto-links cleanly to an existing verified member.
+        $existing = Member::factory()->create([
+            'email' => 'pro@example.com',
+            'email_verified_at' => now(),
+        ]);
+
+        $this->mockSocialiteUser('linkedin-openid', 'li-1', 'Pro User', 'pro@example.com', 'https://media.licdn.com/p.jpg', ['email_verified' => true]);
+
+        $this->get(route('member.social.callback', ['provider' => 'linkedin', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.dashboard'));
+
+        $this->assertDatabaseHas('member_social_accounts', [
+            'member_id' => $existing->id,
+            'provider' => 'linkedin',
+            'provider_user_id' => 'li-1',
+        ]);
+
+        $this->post(route('member.logout'));
+
+        // Unverified LinkedIn email is blocked from guest auto-linking.
+        Member::factory()->create([
+            'email' => 'target-li@example.com',
+            'email_verified_at' => now(),
+        ]);
+
+        $this->mockSocialiteUser('linkedin-openid', 'li-2', 'Fake LI', 'target-li@example.com', null, ['email_verified' => false]);
+
+        $this->get(route('member.social.callback', ['provider' => 'linkedin', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.login'))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseMissing('member_social_accounts', [
+            'provider' => 'linkedin',
+            'provider_user_id' => 'li-2',
+        ]);
+
+        // New member with unverified LinkedIn email starts unverified and receives verification email.
+        $this->mockSocialiteUser('linkedin-openid', 'li-3', 'BaruLI', 'baruli@example.com', null, ['email_verified' => false]);
+
+        $this->get(route('member.social.callback', ['provider' => 'linkedin', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.verification.notice'));
+
+        $liMember = Member::query()->where('email', 'baruli@example.com')->firstOrFail();
+        $this->assertNull($liMember->email_verified_at);
+        Notification::assertSentTo($liMember, MemberVerifyEmailNotification::class);
     }
 
     public function test_socialite_callback_exception_is_logged_safely_without_leaking_internal_error(): void

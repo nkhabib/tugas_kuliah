@@ -7,6 +7,7 @@ enum SocialProvider: string
     case Google = 'google';
     case GitHub = 'github';
     case Discord = 'discord';
+    case LinkedIn = 'linkedin';
     case Facebook = 'facebook';
     case Instagram = 'instagram';
 
@@ -19,8 +20,20 @@ enum SocialProvider: string
             self::Google => 'Google (Gmail)',
             self::GitHub => 'GitHub',
             self::Discord => 'Discord',
+            self::LinkedIn => 'LinkedIn',
             self::Facebook => 'Facebook',
             self::Instagram => 'Instagram',
+        };
+    }
+
+    /**
+     * Get the underlying Socialite driver & services config key for this provider.
+     */
+    public function driverName(): string
+    {
+        return match ($this) {
+            self::LinkedIn => 'linkedin-openid',
+            default => $this->value,
         };
     }
 
@@ -29,7 +42,7 @@ enum SocialProvider: string
      */
     public function redirectUri(): string
     {
-        $configured = trim((string) config("services.{$this->value}.redirect", ''));
+        $configured = trim((string) config("services.{$this->driverName()}.redirect", ''));
 
         if ($configured !== '') {
             return $configured;
@@ -43,7 +56,7 @@ enum SocialProvider: string
      */
     public function isEnabled(): bool
     {
-        return (bool) config("services.{$this->value}.enabled", false);
+        return (bool) config("services.{$this->driverName()}.enabled", false);
     }
 
     /**
@@ -51,8 +64,8 @@ enum SocialProvider: string
      */
     public function isConfigured(): bool
     {
-        $clientId = trim((string) config("services.{$this->value}.client_id", ''));
-        $clientSecret = trim((string) config("services.{$this->value}.client_secret", ''));
+        $clientId = trim((string) config("services.{$this->driverName()}.client_id", ''));
+        $clientSecret = trim((string) config("services.{$this->driverName()}.client_secret", ''));
 
         return $clientId !== '' && $clientSecret !== '' && $this->redirectUri() !== '';
     }
