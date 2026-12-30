@@ -412,16 +412,20 @@ class MemberAuthServices implements MemberAuthContract
             // Socialite's GithubProvider strictly returns only the primary & verified email.
             SocialProvider::GitHub => true,
             // Google includes an explicit email_verified claim in the raw OIDC/user payload.
-            SocialProvider::Google => $this->hasGoogleVerifiedEmailClaim($socialUser),
+            SocialProvider::Google => $this->hasVerifiedEmailClaim($socialUser, ['email_verified', 'verified_email']),
+            // Discord's /users/@me payload includes a boolean verified field for the email address.
+            SocialProvider::Discord => $this->hasVerifiedEmailClaim($socialUser, ['verified']),
             // Facebook standard Graph API does not guarantee email verification; Instagram returns no email.
             SocialProvider::Facebook, SocialProvider::Instagram => false,
         };
     }
 
     /**
-     * Check Google's raw user payload strictly for a boolean true email_verified claim.
+     * Check a provider's raw user payload strictly for a boolean true email verification claim.
+     *
+     * @param  list<string>  $claimKeys
      */
-    private function hasGoogleVerifiedEmailClaim(SocialiteUser $socialUser): bool
+    private function hasVerifiedEmailClaim(SocialiteUser $socialUser, array $claimKeys): bool
     {
         if (! method_exists($socialUser, 'getRaw')) {
             return false;
@@ -433,7 +437,13 @@ class MemberAuthServices implements MemberAuthContract
             return false;
         }
 
-        return ($raw['email_verified'] ?? $raw['verified_email'] ?? false) === true;
+        foreach ($claimKeys as $key) {
+            if (($raw[$key] ?? false) === true) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

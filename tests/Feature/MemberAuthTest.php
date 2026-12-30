@@ -50,6 +50,7 @@ class MemberAuthTest extends TestCase
             ->assertSee('Masuk ke Akun Member')
             ->assertSee('Gmail')
             ->assertSee('GitHub')
+            ->assertSee('Discord')
             ->assertDontSee('Facebook')
             ->assertDontSee('Instagram')
             ->assertDontSee('Laravel');
@@ -59,6 +60,7 @@ class MemberAuthTest extends TestCase
             ->assertSee('Buat Akun Member')
             ->assertSee('Gmail')
             ->assertSee('GitHub')
+            ->assertSee('Discord')
             ->assertDontSee('Facebook')
             ->assertDontSee('Instagram')
             ->assertDontSee('Laravel');
@@ -84,6 +86,7 @@ class MemberAuthTest extends TestCase
             ->assertOk()
             ->assertSee('Google (Gmail)')
             ->assertSee('GitHub')
+            ->assertSee('Discord')
             ->assertDontSee('Facebook')
             ->assertDontSee('Instagram');
     }
@@ -376,6 +379,77 @@ class MemberAuthTest extends TestCase
         $scopes = explode(',', (string) ($query['scope'] ?? ''));
         $this->assertContains('public_profile', $scopes);
         $this->assertContains('email', $scopes);
+    }
+
+    public function test_discord_redirect_and_verified_email_rules(): void
+    {
+        Notification::fake();
+
+        Config::set('app.url', 'http://127.0.0.1:8003/');
+        Config::set('services.discord.enabled', true);
+        Config::set('services.discord.client_id', 'test-discord-id');
+        Config::set('services.discord.client_secret', 'test-discord-secret');
+        Config::set('services.discord.redirect', '');
+
+        $response = $this->get('http://127.0.0.1:8003/member/auth/discord/redirect');
+        $response->assertRedirect();
+
+        $location = (string) $response->headers->get('Location');
+        $this->assertStringStartsWith('https://discord.com/api/oauth2/authorize', $location);
+
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $this->assertSame('http://127.0.0.1:8003/member/auth/discord/callback', $query['redirect_uri'] ?? null);
+        $this->assertArrayNotHasKey('prompt', $query);
+
+        $scopes = explode(' ', (string) ($query['scope'] ?? ''));
+        $this->assertContains('identify', $scopes);
+        $this->assertContains('email', $scopes);
+
+        // Verified Discord email auto-links cleanly to an existing verified member.
+        $existing = Member::factory()->create([
+            'email' => 'gamer@example.com',
+            'email_verified_at' => now(),
+        ]);
+
+        $this->mockSocialiteUser('discord', 'disc-1', 'Gamer', 'gamer@example.com', 'https://cdn.discordapp.com/avatars/1/a.jpg', ['verified' => true]);
+
+        $this->get(route('member.social.callback', ['provider' => 'discord', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.dashboard'));
+
+        $this->assertDatabaseHas('member_social_accounts', [
+            'member_id' => $existing->id,
+            'provider' => 'discord',
+            'provider_user_id' => 'disc-1',
+        ]);
+
+        $this->post(route('member.logout'));
+
+        // Unverified Discord email is blocked from auto-linking to an existing account.
+        Member::factory()->create([
+            'email' => 'target@example.com',
+            'email_verified_at' => now(),
+        ]);
+
+        $this->mockSocialiteUser('discord', 'disc-2', 'Fake', 'target@example.com', null, ['verified' => false]);
+
+        $this->get(route('member.social.callback', ['provider' => 'discord', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.login'))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseMissing('member_social_accounts', [
+            'provider' => 'discord',
+            'provider_user_id' => 'disc-2',
+        ]);
+
+        // New member with unverified Discord email starts unverified and gets verification email.
+        $this->mockSocialiteUser('discord', 'disc-3', 'BaruDisc', 'barudisc@example.com', null, ['verified' => false]);
+
+        $this->get(route('member.social.callback', ['provider' => 'discord', 'code' => 'abc', 'state' => 'xyz']))
+            ->assertRedirect(route('member.verification.notice'));
+
+        $discMember = Member::query()->where('email', 'barudisc@example.com')->firstOrFail();
+        $this->assertNull($discMember->email_verified_at);
+        Notification::assertSentTo($discMember, MemberVerifyEmailNotification::class);
     }
 
     public function test_socialite_callback_exception_is_logged_safely_without_leaking_internal_error(): void
