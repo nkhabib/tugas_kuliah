@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Member\Auth\Login as MemberLogin;
 use App\Livewire\Member\Auth\Register as MemberRegister;
+use App\Livewire\Member\Dashboard as MemberDashboard;
 use App\Models\Member;
 use App\Models\User;
 use App\Notifications\MemberVerifyEmailNotification;
@@ -80,6 +81,11 @@ class MemberAuthTest extends TestCase
         $this->get(route('member.social.callback', ['provider' => 'instagram', 'code' => 'abc', 'state' => 'xyz']))
             ->assertRedirect(route('member.login'))
             ->assertSessionHas('error');
+
+        // Consume the redirected login error flash before checking the dashboard provider list.
+        $this->get(route('member.login'))
+            ->assertOk()
+            ->assertSee('Instagram');
 
         $member = Member::factory()->create();
 
@@ -620,6 +626,43 @@ class MemberAuthTest extends TestCase
             ->assertSee('Izinkan Akses Aplikasi?')
             ->assertSee('Mobile App Test')
             ->assertDontSee('Laravel');
+    }
+
+    public function test_member_dashboard_displays_dummy_insights_and_interactive_state(): void
+    {
+        $member = Member::factory()->create([
+            'name' => 'Rina Pembaca',
+        ]);
+
+        $this->actingAs($member, 'member')
+            ->get(route('member.dashboard'))
+            ->assertOk()
+            ->assertSee('Halo, Rina Pembaca!')
+            ->assertSee('Pratinjau Data Dummy')
+            ->assertSee('Artikel Disimpan')
+            ->assertSee('Tema Menarik untuk Anda')
+            ->assertSee('Lanjutkan Membaca')
+            ->assertSee('Rekomendasi Menarik untuk Anda')
+            ->assertDontSee('Laravel');
+
+        Livewire::actingAs($member, 'member')
+            ->test(MemberDashboard::class)
+            ->assertSet('activeTab', 'overview')
+            ->assertCount('savedIds', 6)
+            ->call('toggleSave', 107)
+            ->assertCount('savedIds', 7)
+            ->call('toggleSave', 101)
+            ->assertCount('savedIds', 6)
+            ->call('toggleTopic', 'sains')
+            ->assertSee('Sains')
+            ->call('setTab', 'saved')
+            ->assertSet('activeTab', 'saved')
+            ->assertSee('Daftar Artikel Disimpan')
+            ->call('setSavedCategoryFilter', 'bisnis')
+            ->assertSee('Membangun Portofolio Karier Teknologi yang Relevan bagi Rekruter')
+            ->call('setTab', 'history')
+            ->assertSet('activeTab', 'history')
+            ->assertSee('Riwayat Baca Terakhir');
     }
 
     public function test_activity_log_sanitizer_strips_oauth_and_oidc_sensitive_keys(): void

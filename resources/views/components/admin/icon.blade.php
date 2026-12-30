@@ -40,6 +40,15 @@
         'calendar' => '<rect x="3" y="5" width="18" height="16" rx="2" /><path stroke-linecap="round" stroke-linejoin="round" d="M16 3v4M8 3v4M3 10h18" />',
         'megaphone' => '<path stroke-linecap="round" stroke-linejoin="round" d="M3 11v2a1 1 0 0 0 1 1h2l3.5 5H11l-1.5-5H13l7 3V7l-7 3H4a1 1 0 0 0-1 1Z" />',
         'user-plus' => '<path stroke-linecap="round" stroke-linejoin="round" d="M15 21v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1m6.5-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM19 8v6m-3-3h6" />',
+        'bookmark' => '<path stroke-linecap="round" stroke-linejoin="round" d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18l-6-3.5L6 22V4Z" />',
+        'bookmark-filled' => '<path fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18l-6-3.5L6 22V4Z" />',
+        'book-open' => '<path stroke-linecap="round" stroke-linejoin="round" d="M12 6.5A3.5 3.5 0 0 0 8.5 3H3v15h6a3 3 0 0 1 3 3m0-14.5A3.5 3.5 0 0 1 15.5 3H21v15h-6a3 3 0 0 0-3 3m0-14.5V21" />',
+        'sparkles' => '<path stroke-linecap="round" stroke-linejoin="round" d="m12 3 1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7L12 3Zm6.5 11 .85 2.15L21.5 17l-2.15.85L18.5 20l-.85-2.15L15.5 17l2.15-.85L18.5 14ZM5 15l.65 1.35L7 17l-1.35.65L5 19l-.65-1.35L3 17l1.35-.65L5 15Z" />',
+        'flame' => '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3c1 3.5 4.5 5.2 4.5 9.5a4.5 4.5 0 1 1-9 0c0-1.9.9-3.6 2-4.8.1 1.4.8 2.3 1.5 2.8-.2-2.7.1-5.2 1-7.5Z" />',
+        'folder' => '<path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />',
+        'arrow-right' => '<path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />',
+        'chart-bar' => '<path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M7 20v-7m5 7V5m5 15v-10" />',
+        'link' => '<path stroke-linecap="round" stroke-linejoin="round" d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.9 5m3.1 6a5 5 0 0 0-7.07 0L4.8 13.12a5 5 0 0 0 7.07 7.07L13.1 19" />',
         default => '<circle cx="12" cy="12" r="3" />',
     };
 @endphp
