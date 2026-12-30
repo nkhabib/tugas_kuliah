@@ -80,7 +80,7 @@ class AppServiceProvider extends ServiceProvider
 
         Event::subscribe(LogAuthActivity::class);
 
-        View::composer(['welcome', 'articles.show', 'layouts.public', 'layouts.app', 'layouts.auth', 'components.admin.sidebar', 'member.oauth.authorize'], function (BladeView $view): void {
+        View::composer(['welcome', 'articles.show', 'layouts.public', 'layouts.app', 'layouts.auth', 'layouts.member', 'components.admin.sidebar', 'member.oauth.authorize'], function (BladeView $view): void {
             $view->with('siteSettings', app(SiteSettingContract::class)->get());
         });
 

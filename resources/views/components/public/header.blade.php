@@ -88,7 +88,7 @@
                         class="pub-btn inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 dark:bg-indigo-500 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-50 hover:bg-indigo-700 dark:hover:bg-indigo-400 shadow-sm transition"
                     >
                         <x-admin.icon name="user" class="w-4 h-4" />
-                        <span>Akun Saya</span>
+                        <span>Dashboard Saya</span>
                     </a>
                 @else
                     <a
