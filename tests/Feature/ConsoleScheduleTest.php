@@ -49,5 +49,24 @@ class ConsoleScheduleTest extends TestCase
         $this->assertTrue($cleanLogsEvent->withoutOverlapping);
         $this->assertStringContainsString('--days=30', (string) $cleanLogsEvent->command);
         $this->assertStringContainsString('--truncate-single', (string) $cleanLogsEvent->command);
+
+        $aiQueueEvent = $events->first(
+            fn (Event $event): bool => str_contains((string) $event->command, '--queue=ai-articles'),
+        );
+
+        $this->assertInstanceOf(Event::class, $aiQueueEvent);
+        $this->assertSame('* * * * *', $aiQueueEvent->expression);
+        $this->assertTrue($aiQueueEvent->withoutOverlapping);
+        $this->assertTrue($aiQueueEvent->runInBackground);
+        $this->assertStringContainsString('--stop-when-empty', (string) $aiQueueEvent->command);
+
+        $trendsEvent = $events->first(
+            fn (Event $event): bool => str_contains((string) $event->command, 'articles:generate-trends'),
+        );
+
+        $this->assertInstanceOf(Event::class, $trendsEvent);
+        $this->assertSame('0 6 * * *', $trendsEvent->expression);
+        $this->assertSame('Asia/Jakarta', $trendsEvent->timezone);
+        $this->assertTrue($trendsEvent->withoutOverlapping);
     }
 }

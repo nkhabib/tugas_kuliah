@@ -108,6 +108,13 @@ interface ArticleContract
     public function storeInlineImage(UploadedFile $image): array;
 
     /**
+     * Validate, sanitize via GD re-encoding, and store raw raster image bytes in private storage.
+     *
+     * @return array{filename: string, path: string}
+     */
+    public function storeImageBytes(string $rawBytes, string $directory, string $prefix): array;
+
+    /**
      * Safely resolve a stored inline article image from private filesystem storage.
      *
      * @return array{path: string, mime: string, last_modified: int, etag: string}|null

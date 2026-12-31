@@ -365,6 +365,71 @@ class ArticleServices implements ArticleContract
     /**
      * {@inheritDoc}
      */
+    public function storeImageBytes(string $rawBytes, string $directory, string $prefix): array
+    {
+        if ($rawBytes === '') {
+            throw new InvalidArgumentException('Berkas gambar kosong.');
+        }
+
+        if (strlen($rawBytes) > self::MAX_IMAGE_BYTES) {
+            throw new InvalidArgumentException('Ukuran gambar maksimal 2 MB.');
+        }
+
+        // 1. Verify actual MIME type from file contents (never trust client extension or Content-Type).
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $detectedMime = (string) ($finfo->buffer($rawBytes) ?: '');
+        $extension = self::ALLOWED_IMAGE_EXTENSIONS[$detectedMime] ?? null;
+
+        if ($extension === null) {
+            throw new InvalidArgumentException('Format gambar tidak didukung. Gunakan PNG, JPG, JPEG, atau WEBP.');
+        }
+
+        // 2. Verify authentic binary magic bytes match the detected MIME type.
+        if (! $this->matchesImageMagicBytes($rawBytes, $detectedMime)) {
+            throw new InvalidArgumentException('Header berkas gambar tidak valid atau terindikasi dipalsukan.');
+        }
+
+        // 3. Scan for embedded scripts, PHP webshells, SVG XSS, or dangerous wrappers without false-positiving on compressed pixel noise.
+        $this->rejectMaliciousImagePayload($rawBytes, $detectedMime);
+
+        // 4. Verify real image dimensions and defend against decompression/pixel bombs.
+        $dimensions = @getimagesizefromstring($rawBytes);
+
+        if ($dimensions === false || $dimensions[0] <= 0 || $dimensions[1] <= 0) {
+            throw new InvalidArgumentException('Berkas yang diunggah bukan gambar raster yang valid.');
+        }
+
+        if (($dimensions['mime'] ?? '') !== $detectedMime) {
+            throw new InvalidArgumentException('Metadata tipe gambar tidak konsisten dengan isi berkas.');
+        }
+
+        if ($dimensions[0] > self::MAX_IMAGE_DIMENSION || $dimensions[1] > self::MAX_IMAGE_DIMENSION) {
+            throw new InvalidArgumentException('Dimensi gambar terlalu besar (maksimal '.self::MAX_IMAGE_DIMENSION.' × '.self::MAX_IMAGE_DIMENSION.' piksel).');
+        }
+
+        if (($dimensions[0] * $dimensions[1]) > self::MAX_IMAGE_PIXELS) {
+            throw new InvalidArgumentException('Resolusi gambar terlalu besar (maksimal 25 megapiksel).');
+        }
+
+        // 5. Re-encode pixels into a fresh image buffer via GD to strip EXIF, comments, and trailing payloads.
+        $cleanBytes = $this->reencodeCleanImage($rawBytes, $detectedMime);
+
+        $filename = $prefix.'-'.Str::uuid().'.'.$extension;
+        $storedPath = $directory.'/'.$filename;
+
+        if (! Storage::disk(Article::STORAGE_DISK)->put($storedPath, $cleanBytes)) {
+            throw new InvalidArgumentException('Gagal menyimpan berkas gambar artikel.');
+        }
+
+        return [
+            'filename' => $filename,
+            'path' => $storedPath,
+        ];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function resolveInlineImage(string $filename): ?array
     {
         return $this->resolveStoredImage(
@@ -1594,60 +1659,7 @@ class ArticleServices implements ArticleContract
             throw new InvalidArgumentException('Berkas gambar kosong.');
         }
 
-        if (strlen($rawBytes) > self::MAX_IMAGE_BYTES) {
-            throw new InvalidArgumentException('Ukuran gambar maksimal 2 MB.');
-        }
-
-        // 1. Verify actual MIME type from file contents (never trust client extension or Content-Type).
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
-        $detectedMime = (string) ($finfo->buffer($rawBytes) ?: '');
-        $extension = self::ALLOWED_IMAGE_EXTENSIONS[$detectedMime] ?? null;
-
-        if ($extension === null) {
-            throw new InvalidArgumentException('Format gambar tidak didukung. Gunakan PNG, JPG, JPEG, atau WEBP.');
-        }
-
-        // 2. Verify authentic binary magic bytes match the detected MIME type.
-        if (! $this->matchesImageMagicBytes($rawBytes, $detectedMime)) {
-            throw new InvalidArgumentException('Header berkas gambar tidak valid atau terindikasi dipalsukan.');
-        }
-
-        // 3. Scan for embedded scripts, PHP webshells, SVG XSS, or dangerous wrappers without false-positiving on compressed pixel noise.
-        $this->rejectMaliciousImagePayload($rawBytes, $detectedMime);
-
-        // 4. Verify real image dimensions and defend against decompression/pixel bombs.
-        $dimensions = @getimagesizefromstring($rawBytes);
-
-        if ($dimensions === false || $dimensions[0] <= 0 || $dimensions[1] <= 0) {
-            throw new InvalidArgumentException('Berkas yang diunggah bukan gambar raster yang valid.');
-        }
-
-        if (($dimensions['mime'] ?? '') !== $detectedMime) {
-            throw new InvalidArgumentException('Metadata tipe gambar tidak konsisten dengan isi berkas.');
-        }
-
-        if ($dimensions[0] > self::MAX_IMAGE_DIMENSION || $dimensions[1] > self::MAX_IMAGE_DIMENSION) {
-            throw new InvalidArgumentException('Dimensi gambar terlalu besar (maksimal '.self::MAX_IMAGE_DIMENSION.' × '.self::MAX_IMAGE_DIMENSION.' piksel).');
-        }
-
-        if (($dimensions[0] * $dimensions[1]) > self::MAX_IMAGE_PIXELS) {
-            throw new InvalidArgumentException('Resolusi gambar terlalu besar (maksimal 25 megapiksel).');
-        }
-
-        // 5. Re-encode pixels into a fresh image buffer via GD to strip EXIF, comments, and trailing payloads.
-        $cleanBytes = $this->reencodeCleanImage($rawBytes, $detectedMime);
-
-        $filename = $prefix.'-'.Str::uuid().'.'.$extension;
-        $storedPath = $directory.'/'.$filename;
-
-        if (! Storage::disk(Article::STORAGE_DISK)->put($storedPath, $cleanBytes)) {
-            throw new InvalidArgumentException('Gagal menyimpan berkas gambar artikel.');
-        }
-
-        return [
-            'filename' => $filename,
-            'path' => $storedPath,
-        ];
+        return $this->storeImageBytes($rawBytes, $directory, $prefix);
     }
 
     /**

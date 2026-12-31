@@ -81,6 +81,14 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'article_ai_generate' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/article_ai_generate.log'),
+            'level' => env('LOG_LEVEL', 'debug'),
+            'max_files' => (int) env('LOG_DAILY_DAYS', 30),
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),
