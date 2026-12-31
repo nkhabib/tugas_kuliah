@@ -110,7 +110,7 @@
                             label="Nama Website"
                             name="site_name"
                             type="text"
-                            wire:model.live.debounce.300ms="site_name"
+                            wire:model="site_name"
                             placeholder="Contoh: Portal Editorial"
                             hint="Tampil di header, judul tab browser, dan copyright default."
                             :disabled="! $canEdit"
@@ -121,7 +121,7 @@
                             label="Tagline / Slogan"
                             name="tagline"
                             type="text"
-                            wire:model.live.debounce.300ms="tagline"
+                            wire:model="tagline"
                             placeholder="Contoh: Berita, Artikel & Informasi Terpercaya"
                             :disabled="! $canEdit"
                         />
@@ -130,7 +130,7 @@
                             label="Deskripsi Website"
                             name="description"
                             rows="3"
-                            wire:model.live.debounce.300ms="description"
+                            wire:model="description"
                             placeholder="Ringkasan singkat mengenai website Anda..."
                             hint="Digunakan sebagai informasi pengantar di frontend publik dan fallback meta description."
                             :disabled="! $canEdit"
@@ -335,7 +335,7 @@
                                 label="Email Kontak"
                                 name="contact_email"
                                 type="email"
-                                wire:model.live.debounce.300ms="contact_email"
+                                wire:model="contact_email"
                                 placeholder="redaksi@domainanda.com"
                                 :disabled="! $canEdit"
                             />
@@ -344,7 +344,7 @@
                                 label="Nomor Telepon"
                                 name="contact_phone"
                                 type="text"
-                                wire:model.live.debounce.300ms="contact_phone"
+                                wire:model="contact_phone"
                                 placeholder="Contoh: (021) 555-0199"
                                 :disabled="! $canEdit"
                             />
@@ -353,7 +353,7 @@
                                 label="Nomor WhatsApp"
                                 name="whatsapp_number"
                                 type="text"
-                                wire:model.live.debounce.300ms="whatsapp_number"
+                                wire:model="whatsapp_number"
                                 placeholder="Contoh: 081234567890"
                                 hint="Otomatis dikonversi menjadi tautan WhatsApp di frontend publik."
                                 :disabled="! $canEdit"
@@ -363,7 +363,7 @@
                                 label="Jam Operasional"
                                 name="operational_hours"
                                 type="text"
-                                wire:model.live.debounce.300ms="operational_hours"
+                                wire:model="operational_hours"
                                 placeholder="Contoh: Senin - Jumat, 08:00 - 17:00 WIB"
                                 :disabled="! $canEdit"
                             />
@@ -373,7 +373,7 @@
                             label="Alamat Lengkap"
                             name="address"
                             rows="3"
-                            wire:model.live.debounce.300ms="address"
+                            wire:model="address"
                             placeholder="Jl. Contoh No. 123, Kecamatan, Kota, Kode Pos"
                             :disabled="! $canEdit"
                         />
@@ -382,7 +382,7 @@
                             label="Tautan Google Maps"
                             name="maps_url"
                             type="url"
-                            wire:model.live.debounce.300ms="maps_url"
+                            wire:model="maps_url"
                             placeholder="https://maps.google.com/..."
                             hint="Harus diawali dengan http:// atau https://."
                             :disabled="! $canEdit"
@@ -402,7 +402,7 @@
                             label="Teks Footer"
                             name="footer_text"
                             rows="3"
-                            wire:model.live.debounce.300ms="footer_text"
+                            wire:model="footer_text"
                             placeholder="Deskripsi singkat atau catatan resmi di bagian footer website."
                             :disabled="! $canEdit"
                         />
@@ -411,7 +411,7 @@
                             label="Teks Hak Cipta (Copyright)"
                             name="copyright_text"
                             type="text"
-                            wire:model.live.debounce.300ms="copyright_text"
+                            wire:model="copyright_text"
                             placeholder="Contoh: © {year} Portal Editorial. Hak cipta dilindungi."
                             hint="Gunakan placeholder {year} agar tahun otomatis mengikuti tahun berjalan."
                             :disabled="! $canEdit"
@@ -422,7 +422,7 @@
                                 label="Facebook"
                                 name="social_facebook"
                                 type="url"
-                                wire:model.live.debounce.300ms="social_facebook"
+                                wire:model="social_facebook"
                                 placeholder="https://facebook.com/..."
                                 :disabled="! $canEdit"
                             />
@@ -431,7 +431,7 @@
                                 label="Instagram"
                                 name="social_instagram"
                                 type="url"
-                                wire:model.live.debounce.300ms="social_instagram"
+                                wire:model="social_instagram"
                                 placeholder="https://instagram.com/..."
                                 :disabled="! $canEdit"
                             />
@@ -440,7 +440,7 @@
                                 label="X (Twitter)"
                                 name="social_x"
                                 type="url"
-                                wire:model.live.debounce.300ms="social_x"
+                                wire:model="social_x"
                                 placeholder="https://x.com/..."
                                 :disabled="! $canEdit"
                             />
@@ -449,7 +449,7 @@
                                 label="YouTube"
                                 name="social_youtube"
                                 type="url"
-                                wire:model.live.debounce.300ms="social_youtube"
+                                wire:model="social_youtube"
                                 placeholder="https://youtube.com/@..."
                                 :disabled="! $canEdit"
                             />
@@ -458,7 +458,7 @@
                                 label="TikTok"
                                 name="social_tiktok"
                                 type="url"
-                                wire:model.live.debounce.300ms="social_tiktok"
+                                wire:model="social_tiktok"
                                 placeholder="https://tiktok.com/@..."
                                 :disabled="! $canEdit"
                             />
@@ -467,7 +467,7 @@
                                 label="LinkedIn"
                                 name="social_linkedin"
                                 type="url"
-                                wire:model.live.debounce.300ms="social_linkedin"
+                                wire:model="social_linkedin"
                                 placeholder="https://linkedin.com/company/..."
                                 :disabled="! $canEdit"
                             />
@@ -487,7 +487,7 @@
                             label="Meta Title"
                             name="meta_title"
                             type="text"
-                            wire:model.live.debounce.300ms="meta_title"
+                            wire:model="meta_title"
                             placeholder="Judul default di hasil pencarian"
                             hint="Idealnya 50-60 karakter. Jika kosong, menggunakan Nama Website."
                             :disabled="! $canEdit"
@@ -497,7 +497,7 @@
                             label="Meta Description"
                             name="meta_description"
                             rows="3"
-                            wire:model.live.debounce.300ms="meta_description"
+                            wire:model="meta_description"
                             placeholder="Ringkasan singkat isi website untuk mesin pencari..."
                             hint="Idealnya 120-160 karakter. Jika kosong, menggunakan Deskripsi Website."
                             :disabled="! $canEdit"
@@ -507,7 +507,7 @@
                             label="Meta Keywords"
                             name="meta_keywords"
                             type="text"
-                            wire:model.live.debounce.300ms="meta_keywords"
+                            wire:model="meta_keywords"
                             placeholder="berita, artikel, edukasi, informasi"
                             hint="Pisahkan setiap kata kunci dengan tanda koma."
                             :disabled="! $canEdit"
@@ -545,7 +545,7 @@
 
         {{-- Live Public Preview Sidebar --}}
         <div class="flex flex-col gap-6">
-            <x-card title="Pratinjau Frontend Publik" subtitle="Gambaran singkat identitas website yang dilihat pengunjung.">
+            <x-card title="Pratinjau Frontend Publik" subtitle="Gambaran singkat identitas website yang sedang aktif tersimpan.">
                 <div class="flex flex-col gap-4">
                     {{-- Header Mockup --}}
                     <div class="rounded-xl border border-slate-300/80 dark:border-slate-700 bg-[#f8fafc] dark:bg-slate-950 p-4">

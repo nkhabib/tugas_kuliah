@@ -62,7 +62,8 @@ class SiteSettingManagementTest extends TestCase
             ->assertSee('Kontak & Alamat', false)
             ->assertSee('Footer & Sosial Media', false)
             ->assertSee('SEO Dasar')
-            ->assertSee('Simpan Konfigurasi');
+            ->assertSee('Simpan Konfigurasi')
+            ->assertDontSee('wire:model.live', false);
 
         $this->assertStringNotContainsStringIgnoringCase('laravel', $response->getContent());
 
