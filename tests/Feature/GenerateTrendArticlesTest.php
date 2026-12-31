@@ -9,6 +9,7 @@ use App\Models\ArticleCounter;
 use App\Models\ArticleGlobalCounter;
 use App\Models\Category;
 use App\Models\User;
+use App\Services\AiArticle\GoogleTrendsContract;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -310,9 +311,9 @@ class GenerateTrendArticlesTest extends TestCase
 
         Http::fake([
             'trends.google.com/*' => Http::response($this->sampleTrendsRss([
-                'Topik Satu',
-                'Topik Dua',
-                'Topik Tiga',
+                'Harga Emas Antam',
+                'Timnas Futsal Indonesia',
+                'Peluncuran Satelit Telkom',
             ]), 200),
         ]);
 
@@ -625,12 +626,106 @@ class GenerateTrendArticlesTest extends TestCase
         $this->assertStringNotContainsString('k-6', $telegramMessages[0]['text']);
     }
 
+    public function test_trends_filters_last_24h_sorts_by_news_and_traffic_and_deduplicates_similar_topics(): void
+    {
+        $freshDate = now()->subHours(2)->toRfc2822String();
+        $staleDate = now()->subHours(30)->toRfc2822String();
+
+        $rss = <<<XML
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0" xmlns:ht="https://trends.google.com/trending/rss">
+            <channel>
+                <title>Daily Search Trends</title>
+                <item>
+                    <title>Topik Lama Kemarin</title>
+                    <ht:approx_traffic>500K+</ht:approx_traffic>
+                    <pubDate>{$staleDate}</pubDate>
+                    <ht:news_item>
+                        <ht:news_item_title>Berita Lama</ht:news_item_title>
+                        <ht:news_item_url>https://example.org/lama</ht:news_item_url>
+                        <ht:news_item_source>Detik</ht:news_item_source>
+                    </ht:news_item>
+                </item>
+                <item>
+                    <title>gempa tanpa berita</title>
+                    <ht:approx_traffic>10000+</ht:approx_traffic>
+                    <pubDate>{$freshDate}</pubDate>
+                </item>
+                <item>
+                    <title>gempa bali</title>
+                    <ht:approx_traffic>50000+</ht:approx_traffic>
+                    <pubDate>{$freshDate}</pubDate>
+                    <ht:news_item>
+                        <ht:news_item_title>Gempa M 4,6 Guncang Bali</ht:news_item_title>
+                        <ht:news_item_url>https://example.org/gempa-bali-1?utm=rss</ht:news_item_url>
+                        <ht:news_item_source>Kompas</ht:news_item_source>
+                    </ht:news_item>
+                </item>
+                <item>
+                    <title>gempa pagi ini</title>
+                    <ht:approx_traffic>2000+</ht:approx_traffic>
+                    <pubDate>{$freshDate}</pubDate>
+                    <ht:news_item>
+                        <ht:news_item_title>Gempa Pagi</ht:news_item_title>
+                        <ht:news_item_url>https://example.org/gempa-bali-2</ht:news_item_url>
+                        <ht:news_item_source>Tempo</ht:news_item_source>
+                    </ht:news_item>
+                </item>
+                <item>
+                    <title>bmkg bali</title>
+                    <ht:approx_traffic>1000+</ht:approx_traffic>
+                    <pubDate>{$freshDate}</pubDate>
+                    <ht:news_item>
+                        <ht:news_item_title>Info BMKG</ht:news_item_title>
+                        <ht:news_item_url>https://example.org/gempa-bali-1</ht:news_item_url>
+                        <ht:news_item_source>Kompas</ht:news_item_source>
+                    </ht:news_item>
+                </item>
+                <item>
+                    <title>Timnas Futsal Indonesia</title>
+                    <ht:approx_traffic>20K+</ht:approx_traffic>
+                    <pubDate>{$freshDate}</pubDate>
+                    <ht:news_item>
+                        <ht:news_item_title>Timnas Futsal Menang Besar</ht:news_item_title>
+                        <ht:news_item_url>https://example.org/futsal</ht:news_item_url>
+                        <ht:news_item_source>CNN Indonesia</ht:news_item_source>
+                    </ht:news_item>
+                </item>
+                <item>
+                    <title>Harga Emas Antam</title>
+                    <ht:approx_traffic>2000+</ht:approx_traffic>
+                    <pubDate>{$freshDate}</pubDate>
+                    <ht:news_item>
+                        <ht:news_item_title>Harga Emas Naik</ht:news_item_title>
+                        <ht:news_item_url>https://example.org/emas</ht:news_item_url>
+                        <ht:news_item_source>Kontan</ht:news_item_source>
+                    </ht:news_item>
+                </item>
+            </channel>
+        </rss>
+        XML;
+
+        Http::fake([
+            'trends.google.com/*' => Http::response($rss, 200),
+        ]);
+
+        $topics = app(GoogleTrendsContract::class)->fetchFreshTopics(5);
+        $titles = array_column($topics, 'title');
+
+        $this->assertSame([
+            'gempa bali',
+            'Timnas Futsal Indonesia',
+            'Harga Emas Antam',
+        ], $titles);
+    }
+
     /**
      * @param  list<string>  $titles
      */
     private function sampleTrendsRss(array $titles): string
     {
         $items = '';
+        $pubDate = now()->subHours(2)->toRfc2822String();
 
         foreach ($titles as $index => $title) {
             $safeTitle = htmlspecialchars($title, ENT_XML1);
@@ -638,7 +733,7 @@ class GenerateTrendArticlesTest extends TestCase
             <item>
                 <title>{$safeTitle}</title>
                 <ht:approx_traffic>50000+</ht:approx_traffic>
-                <pubDate>Tue, 30 Dec 2026 05:00:00 +0700</pubDate>
+                <pubDate>{$pubDate}</pubDate>
                 <ht:news_item>
                     <ht:news_item_title>Berita terkait {$safeTitle}</ht:news_item_title>
                     <ht:news_item_url>https://example.org/berita-{$index}</ht:news_item_url>
