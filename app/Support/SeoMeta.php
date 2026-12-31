@@ -343,7 +343,7 @@ class SeoMeta
      */
     private static function websiteSchema(SiteSetting $siteSettings, string $siteName, string $baseUrl): array
     {
-        return [
+        $schema = [
             '@type' => 'WebSite',
             '@id' => $baseUrl.'/#website',
             'url' => $baseUrl.'/',
@@ -360,5 +360,14 @@ class SeoMeta
                 'query-input' => 'required name=search_term_string',
             ],
         ];
+
+        $host = strtolower((string) parse_url($baseUrl, PHP_URL_HOST));
+        $normalizedHost = (string) preg_replace('/^www\./', '', $host);
+
+        if ($normalizedHost !== '' && strcasecmp($normalizedHost, $siteName) !== 0) {
+            $schema['alternateName'] = [$normalizedHost];
+        }
+
+        return $schema;
     }
 }

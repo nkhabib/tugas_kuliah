@@ -67,7 +67,7 @@
             @if ($headline)
                 <x-public.article-card :article="$headline" variant="headline" />
             @else
-                <div class="pub-card rounded-2xl border border-slate-300/80 dark:border-slate-800 bg-[#f5f7fb] dark:bg-slate-900 p-8 text-center">
+                <div data-nosnippet class="pub-card rounded-2xl border border-slate-300/80 dark:border-slate-800 bg-[#f5f7fb] dark:bg-slate-900 p-8 text-center">
                     <div class="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400">
                         <x-admin.icon name="document" class="w-6 h-6" />
                     </div>
@@ -96,7 +96,7 @@
 
             <div class="flex items-center gap-2 text-xs">
                 @if ($articles)
-                    <span class="text-slate-500 dark:text-slate-400">
+                    <span data-nosnippet class="text-slate-500 dark:text-slate-400">
                         {{ $articles->total() }} artikel
                     </span>
                 @endif
@@ -124,7 +124,7 @@
                 </nav>
             @endif
         @else
-            <div class="rounded-2xl border border-slate-300/80 dark:border-slate-800 bg-[#f5f7fb] dark:bg-slate-900 p-8 text-center">
+            <div data-nosnippet class="rounded-2xl border border-slate-300/80 dark:border-slate-800 bg-[#f5f7fb] dark:bg-slate-900 p-8 text-center">
                 <div class="mx-auto mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
                     <x-admin.icon name="{{ $search !== '' ? 'search' : 'document' }}" class="w-5 h-5" />
                 </div>
@@ -185,7 +185,7 @@
                 @endforeach
             </ol>
         @else
-            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            <p data-nosnippet class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 Daftar artikel populer dan rekomendasi lainnya akan muncul di sini setelah konten dipublikasikan.
             </p>
         @endif
