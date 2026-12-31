@@ -9,6 +9,8 @@ ensure_directories() {
     mkdir -p \
         storage/app/private \
         storage/app/private/passport \
+        storage/app/private/articles/covers \
+        storage/app/private/articles/inline \
         storage/app/public \
         storage/framework/cache/data \
         storage/framework/sessions \
