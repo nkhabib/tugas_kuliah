@@ -51,7 +51,21 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Gate::before(fn (Authenticatable $user): ?bool => $user instanceof User && $user->hasRole(UserRole::SuperAdmin) ? true : null);
+        Gate::before(function (Authenticatable $user, string $ability): ?bool {
+            // Workflow state and role-exclusion abilities must always run through ArticlePolicy
+            // so Super Admin never sees bogus "Pengajuan Edit" banners/buttons on non-pending articles.
+            if (in_array($ability, [
+                'requestPublish',
+                'cancelRequestPublish',
+                'requestEdit',
+                'cancelRequestEdit',
+                'reviewEditRequest',
+            ], true)) {
+                return null;
+            }
+
+            return $user instanceof User && $user->hasRole(UserRole::SuperAdmin) ? true : null;
+        });
 
         $persistentPassportPath = storage_path('app/private/passport');
         if (is_file($persistentPassportPath.'/oauth-private.key') || ! is_file(storage_path('oauth-private.key'))) {

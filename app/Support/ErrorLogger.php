@@ -51,7 +51,7 @@ class ErrorLogger
      *
      * @param  array<string, mixed>  $extra
      */
-    public static function log(Throwable $exception, ?string $function = null, array $extra = []): void
+    public static function log(Throwable $exception, ?string $function = null, array $extra = [], ?string $channel = null): void
     {
         $context = array_filter([
             'file' => $exception->getFile(),
@@ -62,6 +62,12 @@ class ErrorLogger
             ...self::requestContext(),
             ...$extra,
         ], static fn (mixed $value): bool => $value !== null && $value !== '');
+
+        if ($channel !== null && $channel !== '') {
+            Log::channel($channel)->error('Application error caught.', $context);
+
+            return;
+        }
 
         Log::error('Application error caught.', $context);
     }

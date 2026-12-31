@@ -986,4 +986,46 @@ class ArticleActionsTest extends TestCase
             ->call('openEditRequestModal', $article->id, ArticleRequestType::Unpublish->value)
             ->assertSet('editRequestType', ArticleRequestType::Unpublish->value);
     }
+
+    public function test_super_admin_does_not_see_bogus_edit_request_banner_on_pending_review_ai_article(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        $superAdmin = User::factory()->superAdmin()->create();
+        $aiArticle = Article::factory()->for($superAdmin, 'author')->create([
+            'title' => 'Artikel AI Menunggu Terbit',
+            'status' => ArticleStatus::PendingReview,
+            'is_ai_generated' => true,
+            'edit_request_status' => null,
+            'edit_request_type' => null,
+        ]);
+
+        $realPendingEdit = Article::factory()->for($superAdmin, 'author')->published()->create([
+            'title' => 'Artikel Terbit Minta Edit Asli',
+            'edit_request_status' => ArticleEditRequestStatus::Pending,
+            'edit_request_type' => ArticleRequestType::Edit,
+            'edit_request_reason' => 'Perbaiki data.',
+        ]);
+
+        $this->actingAs($superAdmin);
+
+        // On AI PendingReview article (no edit request in DB), Super Admin must NOT see Pengajuan Edit
+        $this->get(route('admin.articles.show', ['article' => $aiArticle->id]))
+            ->assertOk()
+            ->assertSee('Menunggu Review')
+            ->assertSee('Publish Sekarang')
+            ->assertDontSee('Pengajuan Izin Edit Menunggu Tinjauan')
+            ->assertDontSee('Tinjau Pengajuan Edit');
+
+        $this->get(route('admin.articles.index', ['status' => ArticleStatus::PendingReview->value]))
+            ->assertOk()
+            ->assertSee('Artikel AI Menunggu Terbit')
+            ->assertDontSee('Tinjau Pengajuan Edit');
+
+        // On a REAL pending edit request, Super Admin MUST still see and be able to review/approve it
+        $this->get(route('admin.articles.show', ['article' => $realPendingEdit->id]))
+            ->assertOk()
+            ->assertSee('Pengajuan Izin Edit Menunggu Tinjauan')
+            ->assertSee('Tinjau Pengajuan Edit');
+    }
 }
