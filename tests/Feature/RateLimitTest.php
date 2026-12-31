@@ -77,4 +77,15 @@ class RateLimitTest extends TestCase
         $this->get(route('articles.cover.public', ['article' => $article->id]))
             ->assertOk();
     }
+
+    public function test_sitemap_and_robots_are_not_blocked_by_the_page_rate_limiter(): void
+    {
+        for ($i = 1; $i <= 60; $i++) {
+            $this->get(route('home'))->assertOk();
+        }
+        $this->get(route('home'))->assertStatus(429);
+
+        $this->get(route('sitemap'))->assertOk();
+        $this->get(route('robots'))->assertOk();
+    }
 }

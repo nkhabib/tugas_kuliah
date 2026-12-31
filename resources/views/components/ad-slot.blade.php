@@ -48,6 +48,7 @@
         <aside
             role="complementary"
             aria-label="{{ $label }}"
+            data-nosnippet
             style="--ad-delay: {{ $animationDelay }};"
             {{ $attributes->merge([
                 'class' => 'pub-ad-banner relative flex flex-col overflow-hidden rounded-xl border border-slate-300/80 dark:border-slate-700/80 bg-[#f5f7fb] dark:bg-slate-900 shadow-sm hover:border-indigo-400/80 dark:hover:border-indigo-400/70',
@@ -116,6 +117,7 @@
         <aside
             role="complementary"
             aria-label="{{ $label }}"
+            data-nosnippet
             {{ $attributes->merge([
                 'class' => "pub-ad flex rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-[#f5f7fb]/85 dark:bg-slate-900/70 text-center text-slate-500 dark:text-slate-400 transition {$placeholderClasses}",
             ]) }}

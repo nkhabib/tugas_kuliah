@@ -48,16 +48,17 @@ Route::middleware('throttle:web-pages')->group(function (): void {
     Route::get('/hapus-data', [LegalPageController::class, 'dataDeletion'])
         ->name('legal.data-deletion');
 
-    Route::get('/sitemap.xml', [SitemapController::class, 'index'])
-        ->name('sitemap');
-
-    Route::get('/robots.txt', [SitemapController::class, 'robots'])
-        ->name('robots');
-
     Route::get('/ads/{advertisement}/click', [PublicAdvertisementController::class, 'click'])
         ->whereNumber('advertisement')
         ->name('ads.click');
 });
+
+// Search engine crawler endpoints excluded from page rate-limiting so crawlers never hit 429.
+Route::get('/sitemap.xml', [SitemapController::class, 'index'])
+    ->name('sitemap');
+
+Route::get('/robots.txt', [SitemapController::class, 'robots'])
+    ->name('robots');
 
 // Public binary media/assets are excluded from the 20/min page quota so pages with many images never break.
 Route::get('/articles/{article}/cover', [PublicArticleMediaController::class, 'cover'])

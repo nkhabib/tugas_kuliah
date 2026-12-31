@@ -217,7 +217,9 @@ class HomePageTest extends TestCase
             ->assertSee('name="twitter:card"', false)
             ->assertSee('application/ld+json', false)
             ->assertSee('NewsMediaOrganization', false)
-            ->assertSee('SearchAction', false);
+            ->assertSee('SearchAction', false)
+            ->assertSee('"alternateName":["', false)
+            ->assertSee('data-nosnippet', false);
 
         // Category view: canonical includes kategori + BreadcrumbList schema
         $categoryResponse = $this->get(route('home', ['kategori' => 'teknologi']));
